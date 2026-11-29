@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 345" width="660" height="345" role="img" aria-labelledby="title desc">
+  <title id="title">Two lattices of discriminant minus 23 at the same scale</title>
+  <desc id="desc">The left lattice has a shorter horizontal basis vector and taller fundamental parallelogram. The right lattice has a longer horizontal basis vector and shorter fundamental parallelogram. Both cells have area square root of 23.</desc>
+  <style>
+    .panel { fill: #f7faff; }
+    .axes { fill: none; stroke: #7b8997; stroke-width: 1; }
+    .divider { stroke: #c7d0dc; }
+    .axis-label, .caption { fill: #354a5e; font-family: "Segoe UI", sans-serif; font-size: 16px; }
+    .basis, .edge { fill: none; stroke-width: 2.4; }
+    .stroke0 { stroke: #205692; }
+    .stroke1 { stroke: #893d22; }
+    .ink0 { fill: #205692; }
+    .ink1 { fill: #893d22; }
+    .point0 { fill: #54749a; }
+    .point1 { fill: #93604e; }
+    .cell0 { fill: #d4e5fb; }
+    .cell1 { fill: #f6dfd0; }
+    .label { font-family: "Segoe UI", sans-serif; font-size: 18px; }
+    .heading { font-size: 23px; font-weight: 600; }
+    @media (prefers-color-scheme: dark) {
+      .panel { fill: #192331; }
+      .axes { stroke: #8999aa; }
+      .divider { stroke: #465467; }
+      .axis-label, .caption { fill: #dae5ef; }
+      .stroke0 { stroke: #aed4ff; }
+      .stroke1 { stroke: #ffc2a3; }
+      .ink0 { fill: #aed4ff; }
+      .ink1 { fill: #ffc2a3; }
+      .point0 { fill: #97b8dd; }
+      .point1 { fill: #d5a78c; }
+      .cell0 { fill: #304767; }
+      .cell1 { fill: #624033; }
+    }
+  </style>
+  <defs>
+    <marker id="arrow0" viewBox="0 0 10 8" markerWidth="10" markerHeight="8" refX="10" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path class="ink0" d="M0 0L10 4L0 8Z"/></marker>
+    <marker id="arrow1" viewBox="0 0 10 8" markerWidth="10" markerHeight="8" refX="10" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path class="ink1" d="M0 0L10 4L0 8Z"/></marker>
+  </defs>
+  <rect class="panel" width="660" height="345" rx="10"/>
+  <path class="divider" d="M330 22v277"/>
+  <g class="lattice lattice0">
+    <text class="label heading ink0" x="164" y="30" text-anchor="middle">L₁</text>
+    <path class="axes" d="M25 170h278 M164 47v246"/>
+    <path class="axes" d="M135 167v6 M193 167v6 M161 141h6 M161 199h6"/>
+    <text class="axis-label" x="301" y="163" text-anchor="end">x</text>
+    <text class="axis-label" x="171" y="55">y</text>
+    <polygon class="cell0" points="164.00,170.00 205.01,170.00 225.52,71.66 184.51,71.66" fill-opacity=".8"/>
+    <polyline class="edge stroke0" points="205.01,170.00 225.52,71.66 184.51,71.66" stroke-dasharray="5 4"/>
+    <circle class="point0" cx="61.47" cy="268.34" r="3.1" data-a="-2" data-b="-1"/>
+    <circle class="point0" cx="102.48" cy="268.34" r="3.1" data-a="-1" data-b="-1"/>
+    <circle class="point0" cx="143.49" cy="268.34" r="3.1" data-a="0" data-b="-1"/>
+    <circle class="point0" cx="184.51" cy="268.34" r="3.1" data-a="1" data-b="-1"/>
+    <circle class="point0" cx="225.52" cy="268.34" r="3.1" data-a="2" data-b="-1"/>
+    <circle class="point0" cx="266.53" cy="268.34" r="3.1" data-a="3" data-b="-1"/>
+    <circle class="point0" cx="40.96" cy="170.00" r="3.1" data-a="-3" data-b="0"/>
+    <circle class="point0" cx="81.98" cy="170.00" r="3.1" data-a="-2" data-b="0"/>
+    <circle class="point0" cx="122.99" cy="170.00" r="3.1" data-a="-1" data-b="0"/>
+    <circle class="point0" cx="205.01" cy="170.00" r="3.1" data-a="1" data-b="0"/>
+    <circle class="point0" cx="246.02" cy="170.00" r="3.1" data-a="2" data-b="0"/>
+    <circle class="point0" cx="287.04" cy="170.00" r="3.1" data-a="3" data-b="0"/>
+    <circle class="point0" cx="61.47" cy="71.66" r="3.1" data-a="-3" data-b="1"/>
+    <circle class="point0" cx="102.48" cy="71.66" r="3.1" data-a="-2" data-b="1"/>
+    <circle class="point0" cx="143.49" cy="71.66" r="3.1" data-a="-1" data-b="1"/>
+    <circle class="point0" cx="184.51" cy="71.66" r="3.1" data-a="0" data-b="1"/>
+    <circle class="point0" cx="225.52" cy="71.66" r="3.1" data-a="1" data-b="1"/>
+    <circle class="point0" cx="266.53" cy="71.66" r="3.1" data-a="2" data-b="1"/>
+    <line class="basis stroke0" x1="164" y1="170" x2="205.01" y2="170.00" marker-end="url(#arrow0)" data-basis="1"/>
+    <line class="basis stroke0" x1="164" y1="170" x2="184.51" y2="71.66" marker-end="url(#arrow0)" data-basis="2"/>
+    <circle class="ink0" cx="164" cy="170" r="4"/>
+    <text class="label ink0" x="155" y="191" text-anchor="end">0</text>
+    <text class="label ink0" x="187.79" y="187.11" text-anchor="middle">u</text>
+    <text class="label ink0" x="153.85" y="67.02" text-anchor="end">v</text>
+  </g>
+  <g class="lattice lattice1">
+    <text class="label heading ink1" x="496" y="30" text-anchor="middle">L₂</text>
+    <path class="axes" d="M357 170h278 M496 47v246"/>
+    <path class="axes" d="M467 167v6 M525 167v6 M493 141h6 M493 199h6"/>
+    <text class="axis-label" x="633" y="163" text-anchor="end">x</text>
+    <text class="axis-label" x="503" y="55">y</text>
+    <polygon class="cell1" points="496.00,170.00 554.00,170.00 568.50,100.46 510.50,100.46" fill-opacity=".8"/>
+    <polyline class="edge stroke1" points="554.00,170.00 568.50,100.46 510.50,100.46" stroke-dasharray="5 4"/>
+    <circle class="point1" cx="365.50" cy="239.54" r="3.1" data-a="-2" data-b="-1"/>
+    <circle class="point1" cx="423.50" cy="239.54" r="3.1" data-a="-1" data-b="-1"/>
+    <circle class="point1" cx="481.50" cy="239.54" r="3.1" data-a="0" data-b="-1"/>
+    <circle class="point1" cx="539.50" cy="239.54" r="3.1" data-a="1" data-b="-1"/>
+    <circle class="point1" cx="597.50" cy="239.54" r="3.1" data-a="2" data-b="-1"/>
+    <circle class="point1" cx="380.00" cy="170.00" r="3.1" data-a="-2" data-b="0"/>
+    <circle class="point1" cx="438.00" cy="170.00" r="3.1" data-a="-1" data-b="0"/>
+    <circle class="point1" cx="554.00" cy="170.00" r="3.1" data-a="1" data-b="0"/>
+    <circle class="point1" cx="612.00" cy="170.00" r="3.1" data-a="2" data-b="0"/>
+    <circle class="point1" cx="394.50" cy="100.46" r="3.1" data-a="-2" data-b="1"/>
+    <circle class="point1" cx="452.50" cy="100.46" r="3.1" data-a="-1" data-b="1"/>
+    <circle class="point1" cx="510.50" cy="100.46" r="3.1" data-a="0" data-b="1"/>
+    <circle class="point1" cx="568.50" cy="100.46" r="3.1" data-a="1" data-b="1"/>
+    <circle class="point1" cx="626.50" cy="100.46" r="3.1" data-a="2" data-b="1"/>
+    <line class="basis stroke1" x1="496" y1="170" x2="554.00" y2="170.00" marker-end="url(#arrow1)" data-basis="1"/>
+    <line class="basis stroke1" x1="496" y1="170" x2="510.50" y2="100.46" marker-end="url(#arrow1)" data-basis="2"/>
+    <circle class="ink1" cx="496" cy="170" r="4"/>
+    <text class="label ink1" x="487" y="191" text-anchor="end">0</text>
+    <text class="label ink1" x="529.64" y="187.11" text-anchor="middle">u</text>
+    <text class="label ink1" x="485.85" y="95.82" text-anchor="end">v</text>
+  </g>
+  <text class="caption" x="330" y="324" text-anchor="middle">A unit tick has the same length in both plots.</text>
+</svg>

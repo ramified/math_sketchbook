@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 392" width="500" height="392" role="img" aria-labelledby="title desc">
+  <title id="title">Squared-norm shells of the Eisenstein lattice</title>
+  <desc id="desc">Five dotted circles about the central origin have squared radii 1, 3, 4, 7 and 9. They contain 6, 6, 6, 12 and 6 lattice points, respectively.</desc>
+  <style>
+    .panel { fill: #f7faff; }
+    .point { fill: #9ba7b7; }
+    .hit, .origin { fill: #144d86; }
+    .ring { fill: none; stroke: #356e9e; stroke-width: 1.75; }
+    .label { fill: #173754; font-family: "Segoe UI", sans-serif; font-size: 17px; }
+    @media (prefers-color-scheme: dark) {
+      .panel { fill: #192331; }
+      .point { fill: #687b91; }
+      .hit, .origin { fill: #c3e0ff; }
+      .ring { stroke: #8dbce7; }
+      .label { fill: #e0edf9; }
+    }
+  </style>
+  <rect class="panel" width="500" height="392" rx="10"/>
+  <text class="label" x="250" y="28" text-anchor="middle">Squared radius → number of points</text>
+  <circle class="ring" cx="250" cy="196" r="46.00" data-shell="1" stroke-linecap="round" stroke-dasharray="1,5"/>
+  <circle class="ring" cx="250" cy="196" r="79.67" data-shell="3" stroke-linecap="round" stroke-dasharray="1,5"/>
+  <circle class="ring" cx="250" cy="196" r="92.00" data-shell="4" stroke-linecap="round" stroke-dasharray="1,5"/>
+  <circle class="ring" cx="250" cy="196" r="121.70" data-shell="7" stroke-linecap="round" stroke-dasharray="1,5"/>
+  <circle class="ring" cx="250" cy="196" r="138.00" data-shell="9" stroke-linecap="round" stroke-dasharray="1,5"/>
+  <g>
+    <circle class="point" cx="20.00" cy="355.35" r="2.4" data-norm-squared="37"/>
+    <circle class="point" cx="66.00" cy="355.35" r="2.4" data-norm-squared="28"/>
+    <circle class="point" cx="112.00" cy="355.35" r="2.4" data-norm-squared="21"/>
+    <circle class="point" cx="158.00" cy="355.35" r="2.4" data-norm-squared="16"/>
+    <circle class="point" cx="204.00" cy="355.35" r="2.4" data-norm-squared="13"/>
+    <circle class="point" cx="250.00" cy="355.35" r="2.4" data-norm-squared="12"/>
+    <circle class="point" cx="296.00" cy="355.35" r="2.4" data-norm-squared="13"/>
+    <circle class="point" cx="342.00" cy="355.35" r="2.4" data-norm-squared="16"/>
+    <circle class="point" cx="388.00" cy="355.35" r="2.4" data-norm-squared="21"/>
+    <circle class="point" cx="434.00" cy="355.35" r="2.4" data-norm-squared="28"/>
+    <circle class="point" cx="480.00" cy="355.35" r="2.4" data-norm-squared="37"/>
+    <circle class="point" cx="43.00" cy="315.51" r="2.4" data-norm-squared="27"/>
+    <circle class="point" cx="89.00" cy="315.51" r="2.4" data-norm-squared="19"/>
+    <circle class="point" cx="135.00" cy="315.51" r="2.4" data-norm-squared="13"/>
+    <circle class="hit" cx="181.00" cy="315.51" r="4" data-norm-squared="9"/>
+    <circle class="hit" cx="227.00" cy="315.51" r="4" data-norm-squared="7"/>
+    <circle class="hit" cx="273.00" cy="315.51" r="4" data-norm-squared="7"/>
+    <circle class="hit" cx="319.00" cy="315.51" r="4" data-norm-squared="9"/>
+    <circle class="point" cx="365.00" cy="315.51" r="2.4" data-norm-squared="13"/>
+    <circle class="point" cx="411.00" cy="315.51" r="2.4" data-norm-squared="19"/>
+    <circle class="point" cx="457.00" cy="315.51" r="2.4" data-norm-squared="27"/>
+    <circle class="point" cx="20.00" cy="275.67" r="2.4" data-norm-squared="28"/>
+    <circle class="point" cx="66.00" cy="275.67" r="2.4" data-norm-squared="19"/>
+    <circle class="point" cx="112.00" cy="275.67" r="2.4" data-norm-squared="12"/>
+    <circle class="hit" cx="158.00" cy="275.67" r="4" data-norm-squared="7"/>
+    <circle class="hit" cx="204.00" cy="275.67" r="4" data-norm-squared="4"/>
+    <circle class="hit" cx="250.00" cy="275.67" r="4" data-norm-squared="3"/>
+    <circle class="hit" cx="296.00" cy="275.67" r="4" data-norm-squared="4"/>
+    <circle class="hit" cx="342.00" cy="275.67" r="4" data-norm-squared="7"/>
+    <circle class="point" cx="388.00" cy="275.67" r="2.4" data-norm-squared="12"/>
+    <circle class="point" cx="434.00" cy="275.67" r="2.4" data-norm-squared="19"/>
+    <circle class="point" cx="480.00" cy="275.67" r="2.4" data-norm-squared="28"/>
+    <circle class="point" cx="43.00" cy="235.84" r="2.4" data-norm-squared="21"/>
+    <circle class="point" cx="89.00" cy="235.84" r="2.4" data-norm-squared="13"/>
+    <circle class="hit" cx="135.00" cy="235.84" r="4" data-norm-squared="7"/>
+    <circle class="hit" cx="181.00" cy="235.84" r="4" data-norm-squared="3"/>
+    <circle class="hit" cx="227.00" cy="235.84" r="4" data-norm-squared="1"/>
+    <circle class="hit" cx="273.00" cy="235.84" r="4" data-norm-squared="1"/>
+    <circle class="hit" cx="319.00" cy="235.84" r="4" data-norm-squared="3"/>
+    <circle class="hit" cx="365.00" cy="235.84" r="4" data-norm-squared="7"/>
+    <circle class="point" cx="411.00" cy="235.84" r="2.4" data-norm-squared="13"/>
+    <circle class="point" cx="457.00" cy="235.84" r="2.4" data-norm-squared="21"/>
+    <circle class="point" cx="20.00" cy="196.00" r="2.4" data-norm-squared="25"/>
+    <circle class="point" cx="66.00" cy="196.00" r="2.4" data-norm-squared="16"/>
+    <circle class="hit" cx="112.00" cy="196.00" r="4" data-norm-squared="9"/>
+    <circle class="hit" cx="158.00" cy="196.00" r="4" data-norm-squared="4"/>
+    <circle class="hit" cx="204.00" cy="196.00" r="4" data-norm-squared="1"/>
+    <circle class="hit" cx="296.00" cy="196.00" r="4" data-norm-squared="1"/>
+    <circle class="hit" cx="342.00" cy="196.00" r="4" data-norm-squared="4"/>
+    <circle class="hit" cx="388.00" cy="196.00" r="4" data-norm-squared="9"/>
+    <circle class="point" cx="434.00" cy="196.00" r="2.4" data-norm-squared="16"/>
+    <circle class="point" cx="480.00" cy="196.00" r="2.4" data-norm-squared="25"/>
+    <circle class="point" cx="43.00" cy="156.16" r="2.4" data-norm-squared="21"/>
+    <circle class="point" cx="89.00" cy="156.16" r="2.4" data-norm-squared="13"/>
+    <circle class="hit" cx="135.00" cy="156.16" r="4" data-norm-squared="7"/>
+    <circle class="hit" cx="181.00" cy="156.16" r="4" data-norm-squared="3"/>
+    <circle class="hit" cx="227.00" cy="156.16" r="4" data-norm-squared="1"/>
+    <circle class="hit" cx="273.00" cy="156.16" r="4" data-norm-squared="1"/>
+    <circle class="hit" cx="319.00" cy="156.16" r="4" data-norm-squared="3"/>
+    <circle class="hit" cx="365.00" cy="156.16" r="4" data-norm-squared="7"/>
+    <circle class="point" cx="411.00" cy="156.16" r="2.4" data-norm-squared="13"/>
+    <circle class="point" cx="457.00" cy="156.16" r="2.4" data-norm-squared="21"/>
+    <circle class="point" cx="20.00" cy="116.33" r="2.4" data-norm-squared="28"/>
+    <circle class="point" cx="66.00" cy="116.33" r="2.4" data-norm-squared="19"/>
+    <circle class="point" cx="112.00" cy="116.33" r="2.4" data-norm-squared="12"/>
+    <circle class="hit" cx="158.00" cy="116.33" r="4" data-norm-squared="7"/>
+    <circle class="hit" cx="204.00" cy="116.33" r="4" data-norm-squared="4"/>
+    <circle class="hit" cx="250.00" cy="116.33" r="4" data-norm-squared="3"/>
+    <circle class="hit" cx="296.00" cy="116.33" r="4" data-norm-squared="4"/>
+    <circle class="hit" cx="342.00" cy="116.33" r="4" data-norm-squared="7"/>
+    <circle class="point" cx="388.00" cy="116.33" r="2.4" data-norm-squared="12"/>
+    <circle class="point" cx="434.00" cy="116.33" r="2.4" data-norm-squared="19"/>
+    <circle class="point" cx="480.00" cy="116.33" r="2.4" data-norm-squared="28"/>
+    <circle class="point" cx="43.00" cy="76.49" r="2.4" data-norm-squared="27"/>
+    <circle class="point" cx="89.00" cy="76.49" r="2.4" data-norm-squared="19"/>
+    <circle class="point" cx="135.00" cy="76.49" r="2.4" data-norm-squared="13"/>
+    <circle class="hit" cx="181.00" cy="76.49" r="4" data-norm-squared="9"/>
+    <circle class="hit" cx="227.00" cy="76.49" r="4" data-norm-squared="7"/>
+    <circle class="hit" cx="273.00" cy="76.49" r="4" data-norm-squared="7"/>
+    <circle class="hit" cx="319.00" cy="76.49" r="4" data-norm-squared="9"/>
+    <circle class="point" cx="365.00" cy="76.49" r="2.4" data-norm-squared="13"/>
+    <circle class="point" cx="411.00" cy="76.49" r="2.4" data-norm-squared="19"/>
+    <circle class="point" cx="457.00" cy="76.49" r="2.4" data-norm-squared="27"/>
+    <circle class="point" cx="20.00" cy="36.65" r="2.4" data-norm-squared="37"/>
+    <circle class="point" cx="66.00" cy="36.65" r="2.4" data-norm-squared="28"/>
+    <circle class="point" cx="112.00" cy="36.65" r="2.4" data-norm-squared="21"/>
+    <circle class="point" cx="158.00" cy="36.65" r="2.4" data-norm-squared="16"/>
+    <circle class="point" cx="204.00" cy="36.65" r="2.4" data-norm-squared="13"/>
+    <circle class="point" cx="250.00" cy="36.65" r="2.4" data-norm-squared="12"/>
+    <circle class="point" cx="296.00" cy="36.65" r="2.4" data-norm-squared="13"/>
+    <circle class="point" cx="342.00" cy="36.65" r="2.4" data-norm-squared="16"/>
+    <circle class="point" cx="388.00" cy="36.65" r="2.4" data-norm-squared="21"/>
+    <circle class="point" cx="434.00" cy="36.65" r="2.4" data-norm-squared="28"/>
+    <circle class="point" cx="480.00" cy="36.65" r="2.4" data-norm-squared="37"/>
+  </g>
+  <circle class="origin" cx="250" cy="196" r="4.5"/>
+  <text class="label" x="260" y="219">0</text>
+  <text class="label" x="250" y="373" text-anchor="middle" xml:space="preserve">1 → 6       3 → 6       4 → 6       7 → 12       9 → 6</text>
+</svg>

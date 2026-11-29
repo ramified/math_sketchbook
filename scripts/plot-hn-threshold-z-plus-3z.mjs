@@ -1,20 +1,21 @@
-// Regenerate the threshold number line used in MA25.
+// Regenerate the threshold plot used in MA25.
 import { writeFileSync } from "node:fs";
 
 const leftJump = 198;
 const rightJump = 402;
-const axis = 159;
-const upper = 68;
-const middle = 110;
+const axis = 190;
+const upper = 54;
+const middle = 101;
+const lower = 148;
 
 const endpoint = (x, y, closed) =>
-  '<circle class="' + (closed ? 'closed' : 'open') + '" cx="' + x + '" cy="' + y + '" r="5"/>';
-const segment = (x1, x2, y) => '<path class="segment" d="M' + x1 + ' ' + y + 'H' + x2 + '"/>';
+  `<circle class="${closed ? "closed" : "open"}" cx="${x}" cy="${y}" r="5"/>`;
+const segment = (x1, x2, y) => `<path class="segment" d="M${x1} ${y}H${x2}"/>`;
 
 const svg = [
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 206" width="600" height="206" role="img" aria-labelledby="title desc">',
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 238" width="600" height="238" role="img" aria-labelledby="title desc">',
   '  <title id="title">Harder–Narasimhan filtration at threshold t</title>',
-  '  <desc id="desc">For t at most minus ln 3, the piece is L. For t greater than minus ln 3 and at most 0, it is Z e 1. For t greater than 0, it is the zero lattice. Filled circles mark included endpoints.</desc>',
+  '  <desc id="desc">On the top level, L extends through minus ln 3. On the middle level, Z e 1 extends from just above minus ln 3 through 0. The bottom level is the zero lattice above 0. The three levels share a t-axis. Filled circles mark included endpoints.</desc>',
   '  <style>',
   '    .panel, .open { fill: #f7faff; }',
   '    .axis { fill: none; stroke: #34465a; stroke-width: 1.8; }',
@@ -33,23 +34,23 @@ const svg = [
   '      text { fill: #e0ebf8; }',
   '    }',
   '  </style>',
-  '  <rect class="panel" width="600" height="206" rx="10"/>',
-  '  <path class="guide" d="M' + leftJump + ' ' + upper + 'V' + axis + 'M' + rightJump + ' ' + upper + 'V' + axis + '"/>',
-  '  <path class="axis" d="M28 ' + axis + 'H572m-8-5 8 5-8 5m-528-10-8 5 8 5M' + leftJump + ' 153v12M' + rightJump + ' 153v12"/>',
-  '  <text x="581" y="184">t</text>',
-  '  <text x="' + leftJump + '" y="184">−ln 3</text>',
-  '  <text x="' + rightJump + '" y="184">0</text>',
-  '  <text class="piece" x="110" y="50">L</text>',
-  '  <text class="piece" x="300" y="91"><tspan class="integer">ℤ</tspan> e₁</text>',
-  '  <text class="piece" x="490" y="50">{0}</text>',
+  '  <rect class="panel" width="600" height="238" rx="10"/>',
+  `  <path class="guide" d="M${leftJump} ${upper}V${axis} M${rightJump} ${middle}V${axis}"/>`,
+  `  <path class="axis" d="M28 ${axis}H572 m-8-5 8 5-8 5 M36 ${axis - 5}l-8 5 8 5 M${leftJump} ${axis - 6}v12 M${rightJump} ${axis - 6}v12"/>`,
+  `  <text x="581" y="${axis + 26}">t</text>`,
+  `  <text x="${leftJump}" y="${axis + 26}">−ln 3</text>`,
+  `  <text x="${rightJump}" y="${axis + 26}">0</text>`,
+  `  <text class="piece" x="110" y="${upper - 16}">L</text>`,
+  `  <text class="piece" x="300" y="${middle - 16}"><tspan class="integer">ℤ</tspan> e₁</text>`,
+  `  <text class="piece" x="490" y="${lower - 16}">{0}</text>`,
   '  ' + segment(36, leftJump, upper),
   '  ' + segment(leftJump, rightJump, middle),
-  '  ' + segment(rightJump, 564, upper),
-  '  <path class="tip" d="M29 68l10-5v10Zm542 0-10-5v10Z"/>',
+  '  ' + segment(rightJump, 564, lower),
+  `  <path class="tip" d="M29 ${upper}l10-5v10Z M571 ${lower}l-10-5v10Z"/>`,
   '  ' + endpoint(leftJump, upper, true),
   '  ' + endpoint(leftJump, middle, false),
   '  ' + endpoint(rightJump, middle, true),
-  '  ' + endpoint(rightJump, upper, false),
+  '  ' + endpoint(rightJump, lower, false),
   '</svg>',
   '',
 ];

@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 206" width="600" height="206" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 238" width="600" height="238" role="img" aria-labelledby="title desc">
   <title id="title">Harder–Narasimhan filtration at threshold t</title>
-  <desc id="desc">For t at most minus ln 3, the piece is L. For t greater than minus ln 3 and at most 0, it is Z e 1. For t greater than 0, it is the zero lattice. Filled circles mark included endpoints.</desc>
+  <desc id="desc">On the top level, L extends through minus ln 3. On the middle level, Z e 1 extends from just above minus ln 3 through 0. The bottom level is the zero lattice above 0. The three levels share a t-axis. Filled circles mark included endpoints.</desc>
   <style>
     .panel, .open { fill: #f7faff; }
     .axis { fill: none; stroke: #34465a; stroke-width: 1.8; }
@@ -19,21 +19,21 @@
       text { fill: #e0ebf8; }
     }
   </style>
-  <rect class="panel" width="600" height="206" rx="10"/>
-  <path class="guide" d="M198 68V159M402 68V159"/>
-  <path class="axis" d="M28 159H572m-8-5 8 5-8 5m-528-10-8 5 8 5M198 153v12M402 153v12"/>
-  <text x="581" y="184">t</text>
-  <text x="198" y="184">−ln 3</text>
-  <text x="402" y="184">0</text>
-  <text class="piece" x="110" y="50">L</text>
-  <text class="piece" x="300" y="91"><tspan class="integer">ℤ</tspan> e₁</text>
-  <text class="piece" x="490" y="50">{0}</text>
-  <path class="segment" d="M36 68H198"/>
-  <path class="segment" d="M198 110H402"/>
-  <path class="segment" d="M402 68H564"/>
-  <path class="tip" d="M29 68l10-5v10Zm542 0-10-5v10Z"/>
-  <circle class="closed" cx="198" cy="68" r="5"/>
-  <circle class="open" cx="198" cy="110" r="5"/>
-  <circle class="closed" cx="402" cy="110" r="5"/>
-  <circle class="open" cx="402" cy="68" r="5"/>
+  <rect class="panel" width="600" height="238" rx="10"/>
+  <path class="guide" d="M198 54V190 M402 101V190"/>
+  <path class="axis" d="M28 190H572 m-8-5 8 5-8 5 M36 185l-8 5 8 5 M198 184v12 M402 184v12"/>
+  <text x="581" y="216">t</text>
+  <text x="198" y="216">−ln 3</text>
+  <text x="402" y="216">0</text>
+  <text class="piece" x="110" y="38">L</text>
+  <text class="piece" x="300" y="85"><tspan class="integer">ℤ</tspan> e₁</text>
+  <text class="piece" x="490" y="132">{0}</text>
+  <path class="segment" d="M36 54H198"/>
+  <path class="segment" d="M198 101H402"/>
+  <path class="segment" d="M402 148H564"/>
+  <path class="tip" d="M29 54l10-5v10Z M571 148l-10-5v10Z"/>
+  <circle class="closed" cx="198" cy="54" r="5"/>
+  <circle class="open" cx="198" cy="101" r="5"/>
+  <circle class="closed" cx="402" cy="101" r="5"/>
+  <circle class="open" cx="402" cy="148" r="5"/>
 </svg>

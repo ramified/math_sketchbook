@@ -10,6 +10,8 @@ Every new task spec must require following this file.
 - Identify the type of each quantified variable. State quantifiers before the display with their dependencies visible. For example, write that there is a real $\sigma_0$ such that for every $\sigma\ge\sigma_0$ there are $C>0$ and an infinite set $K$ with the displayed property for every $k\in K$ and $\tau\in\mathbb R$.
 - Leave evident continuity, measurability, and local integrability implicit.
 - Give citable motivation its own listed Motivation result. Link illustrative examples from the results they illustrate and make those examples unlisted. When an example advances the section's main computation, it can be listed.
+- Place an example directly after the result it illustrates, not at the end of the section: examples are easier to digest than the lemmas and theorems around them, so readers should meet them right away. (Editor, 2026-11-29.)
+- Make an example listed, so it has its own label, when it is essential for understanding a theorem, for example one showing that a hypothesis or the converse fails. Do not hide such an example behind a link on a few words. (Editor, 2026-11-29.)
 - Order a section around its computation. Give the general definition, apply it to the objects under study, define the notation needed to read off the answer, and state the result for each object in corresponding parts. Keep unrelated definitions separate. Link an unlisted technical lemma at the exact step that uses it.
 
 ## Proofs, estimates, and figures

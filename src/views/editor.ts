@@ -1,16 +1,18 @@
 import { html, raw, type SafeHtml } from "../html.ts";
-import { type Ctx, titleHtml, typeName } from "../book.ts";
+import { type Ctx, type Entry, bookSections, introHtml, titleHtml, typeName } from "../book.ts";
 import {
   RESULT_TYPES, PROOF_STATUSES, GENERATORS, STATUS_BADGES, UNDERSTANDING_LEVELS, UNDERSTANDING_LABELS,
-  REMARK_STATUSES, type ProofRow, type Remark, type ResultRow, type SectionRow, type UnderstandingLevel, type User,
+  REMARK_STATUSES, REMARK_STATUS_LABELS, type ProofRow, type Remark, type RemarkMessage, type RemarkStatus, type ResultRow, type SectionRow,
+  type UnderstandingLevel, type User,
 } from "../types.ts";
 import { layout } from "./layout.ts";
+import { entryHeading, resultBlock } from "./reader.ts";
 
 const resultTypeOptions = RESULT_TYPES.map((type) => ({ value: type, label: typeName(type) }));
 const understandingOptions = UNDERSTANDING_LEVELS.map((value) => ({ value, label: UNDERSTANDING_LABELS[value] }));
 
-function page(ctx: Ctx, title: string, body: SafeHtml): string {
-  return layout({ title: `${title} — editor`, bookTitle: ctx.settings.book_title ?? "Notes", body, editor: true });
+function page(ctx: Ctx, title: string, body: SafeHtml, foldDrafts?: boolean): string {
+  return layout({ title: `${title} — editor`, bookTitle: ctx.settings.book_title ?? "Notes", body, editor: true, foldDrafts });
 }
 
 /** Embed data for editor.js safely inside a <script type="application/json">. */
@@ -29,17 +31,76 @@ function texPair(name: string, value: string, rows = 8, label = ""): SafeHtml {
   <div class="tex-source">
     <textarea name="${name}" aria-label="${label}" rows="${rows}" spellcheck="false" data-preview>
 ${value}</textarea>
-    <button type="button" class="remark-selection" hidden>＋AI 批注</button>
+    <button type="button" class="remark-selection" hidden>+ Remark for AI</button>
   </div>
   <div class="preview" aria-live="polite"></div>
   <ul class="preview-warnings"></ul>
 </div>`;
 }
 
-const remarksHeading = "给 AI 的意见（不公开）/ Remarks for AI (private)";
+function editorNavigation(ctx: Ctx, entries: Entry[], tag: string, url: (entry: Entry) => string, unit = ""): SafeHtml {
+  const index = entries.findIndex((entry) => entry.tag === tag);
+  if (index < 0 || entries.length < 2) return html``;
+  const link = (entry: Entry | undefined, direction: "prev" | "next") => {
+    if (!entry) return html`<span></span>`;
+    const label = entry.kind === "result" ? entry.label : entry.number;
+    return html`<a href="${url(entry)}" data-edit-direction="${direction}">${direction === "prev" ? "← Previous" : "Next"}${unit ? " " + unit : ""}: ${label}${entry.title ? html` ${raw(titleHtml(ctx, entry.title))}` : ""}${direction === "next" ? " →" : ""}</a>`;
+  };
+  return html`<nav class="prevnext editor-prevnext" aria-label="Editor navigation">${link(entries[index - 1], "prev")}${link(entries[index + 1], "next")}</nav>`;
+}
 
-function remarksPanel(tag: string): SafeHtml {
-  return html`<section id="ai-remarks" class="remarks-panel" data-tag="${tag}">
+function sectionNavigation(ctx: Ctx, s: SectionRow, read = false): SafeHtml {
+  return editorNavigation(ctx, s.kind === "chapter" ? ctx.book.chapters : bookSections(ctx.book), s.tag,
+    (entry) => `/edit/section/${entry.tag}${read ? "/read" : ""}`, s.kind);
+}
+
+function readSectionLink(tag: string, resultTag?: string): SafeHtml {
+  return html`<a class="edit-link" href="/edit/section/${tag}/read${resultTag ? "#" + resultTag : ""}">Read whole section</a>`;
+}
+
+const remarksHeading = "Remarks for AI (private)";
+
+function remarkActions(overviewStatus?: RemarkStatus): SafeHtml {
+  const awaiting = overviewStatus === "done" || overviewStatus === "wontfix";
+  const buttonClass = awaiting ? raw(' class="primary"') : "";
+  return html`<div class="remark-actions">
+    <button type="button" data-remark-action="close"${buttonClass}${!overviewStatus || overviewStatus === "closed" ? raw(" hidden") : ""}>${awaiting ? "Satisfied, close" : "Close"}</button>
+    <button type="button" data-remark-action="continue"${buttonClass}>Reply</button>
+    ${overviewStatus ? "" : html`<details class="remark-more">
+      <summary>More ▾</summary>
+      <button type="button" data-remark-action="correct">Correct original note</button>
+      <button type="button" data-remark-action="delete" class="danger">Delete</button>
+    </details>`}
+    <span class="remark-status" role="status"></span>
+  </div>`;
+}
+
+function remarkTemplates(): SafeHtml {
+  return html`${jsonScript("remark-status-labels", REMARK_STATUS_LABELS)}
+  <template class="remark-form-template">
+    <div class="remark-form">
+      <label><span class="remark-form-label"></span> <textarea class="remark-note-input" rows="3" maxlength="20000"></textarea></label>
+      <div class="remark-actions">
+        <button type="button" data-remark-action="save">Save</button>
+        <button type="button" data-remark-action="cancel">Cancel</button>
+        <span class="remark-status" role="status"></span>
+      </div>
+    </div>
+  </template>
+  <template class="remark-message-template">${remarkMessage()}</template>`;
+}
+
+function remarkMessage(message?: RemarkMessage): SafeHtml {
+  return html`<li class="remark-message" data-author="${message?.author ?? ""}">
+    <div class="remark-meta"><span class="remark-author">${message ? message.author === "ai" ? "AI" : "Editor" : ""}</span>
+      <time datetime="${message ? message.created_at.replace(" ", "T") + "Z" : ""}">${message ? message.created_at + " UTC" : ""}</time></div>
+    <p class="remark-message-body">${message?.body ?? ""}</p>
+  </li>`;
+}
+
+function remarksPanel(tag: string, section = false): SafeHtml {
+  const target = section ? html`data-section="${tag}"` : html`data-tag="${tag}"`;
+  return html`<section id="ai-remarks" class="remarks-panel" ${target}>
   <h2>${remarksHeading}</h2>
   <p class="remark-status" role="status"></p>
   <ul class="remarks-list"></ul>
@@ -49,30 +110,12 @@ function remarksPanel(tag: string): SafeHtml {
     <span class="remark-status" role="status"></span>
   </form>
   <template class="remark-row-template"><li class="remark-row">
-    <div class="remark-meta"><span class="remark-field"></span> <span class="remark-badge"></span> <span class="remark-lost" hidden>位置已失效 / anchor lost</span></div>
+    <div class="remark-meta"><span class="remark-field"></span> <span class="remark-badge"></span> <span class="remark-lost" hidden>Anchor lost</span></div>
     <pre class="remark-quote" hidden></pre>
-    <p class="remark-note"></p>
-    <p class="remark-reply" hidden></p>
-    <div class="remark-actions">
-      <button type="button" data-remark-action="edit">Edit</button>
-      <button type="button" data-remark-action="closed">Close</button>
-      <button type="button" data-remark-action="open">Reopen</button>
-      <button type="button" data-remark-action="delete" class="danger">Delete</button>
-    </div>
+    <ol class="remark-thread"></ol>
+    ${remarkActions()}
   </li></template>
-  <template class="remark-form-template">
-    <div class="remark-form">
-      <label class="remark-quote-field" hidden>Quote <textarea rows="2" maxlength="200000"></textarea></label>
-      <label class="remark-reply-field" hidden>Reply / reason <textarea rows="2" maxlength="20000"></textarea></label>
-      <label>Remark <textarea class="remark-note-input" rows="3" maxlength="20000"></textarea></label>
-      <div class="remark-actions">
-        <button type="button" data-remark-action="save">Save</button>
-        <button type="button" data-remark-action="wontfix" hidden>Won’t fix</button>
-        <button type="button" data-remark-action="cancel">Cancel</button>
-        <span class="remark-status" role="status"></span>
-      </div>
-    </div>
-  </template>
+  ${remarkTemplates()}
 </section>`;
 }
 
@@ -80,30 +123,33 @@ export function remarksPage(ctx: Ctx, remarks: Remark[], status: string, chapter
   return page(ctx, "Remarks for AI", html`<h1>${remarksHeading}</h1>
 <form class="remark-filters" method="get" action="/edit/remarks">
   <label>Status <select name="status">${options([
-    { value: "active", label: "Open + done" }, { value: "all", label: "All statuses" },
-    ...REMARK_STATUSES.map((value) => ({ value, label: value === "wontfix" ? "Won’t fix" : typeName(value) })),
+    { value: "active", label: "Waiting or ready for review" }, { value: "all", label: "All statuses" },
+    ...REMARK_STATUSES.map((value) => ({ value, label: REMARK_STATUS_LABELS[value] })),
   ], status)}</select></label>
   <label>Chapter <select name="chapter">${options([
     { value: "", label: "All chapters" }, ...ctx.book.chapters.map((ch) => ({ value: ch.tag, label: `${ch.number} ${ch.title}` })),
   ], chapter)}</select></label>
   <button type="submit">Filter</button>
 </form>
-${remarks.length === 0 ? html`<p class="muted">No remarks match these filters.</p>` : html`
+<section id="remarks-overview" data-status="${status}">
+<p class="muted remark-empty"${remarks.length ? raw(" hidden") : ""}>No remarks match these filters.</p>
 <ul class="remarks-list">${remarks.map((remark) => {
     const entry = ctx.book.byTag.get(remark.target_tag);
     const kind = entry?.kind === "result" ? "result" : "section";
-    return html`<li class="remark-row">
+    return html`<li class="remark-row" id="remark-${remark.id}" data-id="${remark.id}">
   <div class="remark-meta">
-    <a href="/edit/${kind}/${remark.target_tag}#remark-${remark.id}">${entry?.label ?? remark.target_tag}${entry?.title ? ` — ${entry.title}` : ""}</a>
+    <a href="/edit/${kind}/${remark.target_tag}#remark-${remark.id}">${entry?.label ?? remark.target_tag}${entry?.title ? html` — ${raw(titleHtml(ctx, entry.title))}` : ""}</a>
     <code>${remark.target_tag}</code> · ${remark.field}${remark.proof_id === null ? "" : ` #${remark.proof_id}`}
-    <span class="remark-badge" data-status="${remark.status}">${remark.status}</span>
-    ${remark.anchor_ok ? "" : html`<span class="remark-lost">位置已失效 / anchor lost</span>`}
+    <span class="remark-badge" data-status="${remark.status}">${REMARK_STATUS_LABELS[remark.status]}</span>
+    ${remark.anchor_ok ? "" : html`<span class="remark-lost">Anchor lost</span>`}
   </div>
   ${remark.quote ? html`<pre class="remark-quote">${remark.quote}</pre>` : ""}
-  <p class="remark-note">${remark.note}</p>
-  ${remark.ai_reply ? html`<p class="remark-reply">Reply — ${remark.ai_reply}</p>` : ""}
+  <ol class="remark-thread">${remarkMessage(remark.messages.at(-1))}</ol>
+  ${remarkActions(remark.status)}
 </li>`;
-  })}</ul>`}`);
+  })}</ul>
+${remarkTemplates()}
+</section>`);
 }
 
 function markAll(tag: string, kind: "chapter" | "section"): SafeHtml {
@@ -128,7 +174,7 @@ export function dashboardPage(ctx: Ctx, user: User): string {
     <span class="understanding-status" role="status"></span>
   </div>
   <ol>${sections.map(
-    (s) => html`<li class="toc-section"><span class="num">${s.number}</span> ${raw(titleHtml(ctx, s.title))} <a class="edit-link" href="/edit/section/${s.tag}">edit</a>
+    (s) => html`<li class="toc-section"><span class="num">${s.number}</span> ${raw(titleHtml(ctx, s.title))} <a class="edit-link" href="/edit/section/${s.tag}">edit</a> ${readSectionLink(s.tag)}
     ${markAll(s.tag, "section")}
     <ul class="toc-results">${(ctx.book.resultsOf.get(s.id) ?? []).map(
       (r) => html`<li><a href="/edit/result/${r.tag}">${r.label}${r.title ? html` (${raw(titleHtml(ctx, r.title))})` : ""}</a> <code>${r.tag}</code>${r.hidden ? html` <em>(hidden)</em>` : ""}${r.listed ? "" : html` <em>(unlisted)</em>`}
@@ -188,15 +234,21 @@ export function resultEditPage(ctx: Ctx, r: ResultRow, proofs: ProofRow[], alias
     else proofForms.push({ p: restored, restored: true });
   }
 
-  const sections = ctx.book.chapters.flatMap((c) => ctx.book.sectionsOf.get(c.id) ?? []).map((s) => ({
+  const orderedSections = bookSections(ctx.book);
+  const sections = orderedSections.map((s) => ({
     id: s.id,
     label: `${s.number} ${s.title}`,
     results: (ctx.book.resultsOf.get(s.id) ?? []).map((x) => ({ id: x.id, label: x.label + (x.title ? ` (${x.title})` : "") })),
   }));
+  const orderedResults = orderedSections.flatMap((s) => ctx.book.resultsOf.get(s.id) ?? []);
+  const nav = editorNavigation(ctx, orderedResults, r.tag, (entry) => `/edit/result/${entry.tag}`);
+  const parent = ctx.book.sectionById.get(r.section_id);
 
   return page(ctx, `Edit ${r.tag}`, html`
 <p class="breadcrumb"><a href="/edit">Editor</a> › ${e?.label ?? r.tag} <code>${r.tag}</code>
- · <a href="/tag/${r.tag}" target="_blank" rel="noopener">public page ↗</a> · <a href="/edit/history/${r.tag}">history</a></p>
+ · <a href="/tag/${r.tag}" target="_blank" rel="noopener">public page ↗</a> · <a href="/edit/history/${r.tag}">history</a>
+ ${parent ? html` · ${readSectionLink(parent.tag, r.tag)}` : ""}</p>
+${nav}
 ${restore ? html`<p class="notice">Form pre-filled from revision ${restore.revision} (${restore.entity}). Review it, then press <strong>Save &amp; publish</strong> to restore — or <a href="/edit/result/${r.tag}">discard</a>.</p>` : ""}
 ${jsonScript("sections-data", sections)}
 <form id="edit-form" data-save-url="/api/edit/result/${r.tag}" data-public-url="/tag/${r.tag}">
@@ -223,7 +275,8 @@ ${jsonScript("sections-data", sections)}
   </div>
   <ul id="save-warnings" class="warnings"></ul>
 </form>
-${remarksPanel(r.tag)}`);
+${remarksPanel(r.tag)}
+${nav}`);
 }
 
 function proofFieldset(p: Partial<ProofRow>, restored = false): SafeHtml {
@@ -248,8 +301,10 @@ export function sectionEditPage(ctx: Ctx, s: SectionRow): string {
   const chapters = ctx.book.chapters;
   const siblings = s.kind === "chapter" ? chapters : ctx.book.sectionsOf.get(s.parent_id ?? -1) ?? [];
   const e = ctx.book.byTag.get(s.tag);
+  const nav = sectionNavigation(ctx, s);
   return page(ctx, `Edit ${s.tag}`, html`
-<p class="breadcrumb"><a href="/edit">Editor</a> › ${e?.label ?? s.tag} <code>${s.tag}</code> · <a href="/tag/${s.tag}" target="_blank" rel="noopener">public page ↗</a></p>
+<p class="breadcrumb"><a href="/edit">Editor</a> › ${e?.label ?? s.tag} <code>${s.tag}</code> · <a href="/tag/${s.tag}" target="_blank" rel="noopener">public page ↗</a> · ${readSectionLink(s.tag)}</p>
+${nav}
 <form id="edit-form" data-save-url="/api/edit/section/${s.tag}" data-public-url="/tag/${s.tag}">
   <input type="hidden" name="revision" value="${s.revision}">
   <div class="meta-grid">
@@ -266,7 +321,66 @@ export function sectionEditPage(ctx: Ctx, s: SectionRow): string {
   <div class="save-bar"><button type="submit" class="primary">Save &amp; publish</button> <span id="save-status" role="status"></span></div>
   <ul id="save-warnings" class="warnings"></ul>
 </form>
-${remarksPanel(s.tag)}`);
+${remarksPanel(s.tag)}
+${nav}`);
+}
+
+function readingBlock(tag: string, field: "intro" | "statement" | "proof", tex: string, revision: number, rendered: string, proofId: number | null = null): SafeHtml {
+  const label = { intro: "Introduction", statement: "Statement", proof: "Proof" }[field];
+  return html`<div class="reading-block" data-block="${field}">
+  <div class="reading-view">
+    <div class="reading-controls">
+      <button type="button" class="reading-edit" aria-label="Edit ${label}">Edit</button>
+      <button type="button" class="remark-selection" hidden>+ Remark for AI</button>
+    </div>
+    <div class="reading-rendered">${rendered ? raw(rendered) : html`<p class="muted">(empty)</p>`}</div>
+  </div>
+  <p class="reading-status" role="status"></p>
+  <ul class="reading-warnings warnings"></ul>
+  ${jsonScript(`block-${tag}-${field}${proofId === null ? "" : "-" + proofId}`, { tex, revision, target_tag: tag, field, proof_id: proofId, label })}
+</div>`;
+}
+
+export async function sectionReadPage(ctx: Ctx, s: SectionRow, results: ResultRow[], proofsBy: Map<number, ProofRow[]>): Promise<string> {
+  const e = ctx.book.byTag.get(s.tag);
+  const unfolded = { ...ctx, settings: { ...ctx.settings, fold_drafts: "0" } };
+  const nav = sectionNavigation(ctx, s, true);
+  const blocks = [];
+  for (const r of results) {
+    blocks.push(await resultBlock(unfolded, r, proofsBy.get(r.id) ?? [], "page", (rendered, proof) =>
+      proof
+        ? readingBlock(r.tag, "proof", proof.body_tex, proof.revision, rendered, proof.id)
+        : readingBlock(r.tag, "statement", r.statement_tex, r.revision, rendered),
+    ));
+  }
+  const children = ctx.book.sectionsOf.get(s.id) ?? [];
+  const entries = ctx.book.resultsOf.get(s.id) ?? [];
+  return page(ctx, `Read ${e?.label ?? s.tag}`, html`
+<p class="breadcrumb"><a href="/edit">Editor</a> › <a href="/edit/section/${s.tag}">Edit ${e?.label ?? s.tag}</a> <code>${s.tag}</code></p>
+<h1><span class="num">${e?.number ?? ""}</span> ${raw(titleHtml(ctx, s.title))}</h1>
+${nav}
+<nav class="reading-toc" aria-label="Section contents">
+  <ul>
+    <li><a href="#section-intro">Introduction</a></li>
+    ${children.map((section) => html`<li><a href="/edit/section/${section.tag}/read">${section.number} ${raw(titleHtml(ctx, section.title))}</a></li>`)}
+    ${entries.map((entry) => html`<li><a href="#${entry.tag}">${entryHeading(ctx, entry)}</a></li>`)}
+    <li><a href="#ai-remarks">Remarks for AI</a></li>
+  </ul>
+</nav>
+<div class="whole-section">
+  <div class="intro" id="section-intro">${readingBlock(s.tag, "intro", s.intro_tex, s.revision, await introHtml(unfolded, s))}</div>
+  ${blocks}
+</div>
+<template id="reading-edit-template">
+  <form class="reading-form">
+    ${texPair("tex", "")}
+    <button type="submit" class="primary">Save</button>
+    <button type="button" class="reading-cancel">Cancel</button>
+    <span class="save-status" role="status"></span>
+  </form>
+</template>
+${remarksPanel(s.tag, true)}
+${nav}`, false);
 }
 
 export function settingsPage(ctx: Ctx, rows: { key: string; value: string; revision: number }[]): string {

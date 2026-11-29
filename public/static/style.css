@@ -43,8 +43,7 @@ body {
   font-size: 18px;
   line-height: 1.6;
 }
-main { max-width: 46rem; margin: 0 auto; padding: 1rem 16px 3rem; }
-main.wide { max-width: 90rem; }
+main { --main-gutter: 16px; max-width: 46rem; margin: 0 auto; padding: 1rem var(--main-gutter) 3rem; }
 a { color: var(--accent); }
 h1 { font-size: 1.7rem; line-height: 1.25; margin: 1rem 0; }
 h2 { font-size: 1.2rem; }

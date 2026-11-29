@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import type { Env, ProofRow, ResultRow, SectionRow, User } from "./types.ts";
-import { loadCtx, loadSettings, rebuildAll, fillRefs, type Ctx } from "./book.ts";
+import { loadCtx, loadSettings, rebuildAll, fillRefs, readerHtml, type Ctx } from "./book.ts";
 import {
   authenticate, canEdit, checkPassword, createSession, sessionCookieHeader, clearSessionCookieHeader, loginConfigured,
   NOT_CONFIGURED,
@@ -10,7 +10,7 @@ import * as reader from "./views/reader.ts";
 import * as editor from "./views/editor.ts";
 import {
   UserError, saveResult, createResult, createSection, saveSection, saveSetting, saveUnderstanding, loadAliasContext, previewTex,
-  createRemark, deleteRemark, listRemarks, parseRemarkStatus, updateRemark,
+  appendRemarkMessage, createRemark, deleteRemark, listRemarks, parseRemarkStatus, saveReadingBlock, updateRemark,
 } from "./store.ts";
 
 type AppEnv = { Bindings: Env; Variables: { user: User } };
@@ -119,7 +119,9 @@ app.get("/api/macros", async (c) => {
 
 /** Only same-site paths, so /login?next=… cannot send you to another website. */
 function safeNext(v: unknown): string {
-  return typeof v === "string" && v.startsWith("/") && !v.startsWith("//") && !v.startsWith("/\\") ? v : "/edit";
+  // Browsers can strip control characters before interpreting the redirect URL.
+  return typeof v === "string" && v.startsWith("/") && !v.startsWith("//") && !v.startsWith("/\\")
+    && !/[\x00-\x1f\x7f]/.test(v) ? v : "/edit";
 }
 
 function sameOrigin(c: Context<AppEnv>): boolean {
@@ -192,11 +194,11 @@ app.get("/edit", async (c) => {
 app.get("/edit/remarks", async (c) => {
   const ctx = await loadCtx(c.env, true);
   const status = c.req.query("status") || "active";
-  const statuses = status === "all" ? undefined : status === "active" ? ["open", "done"] as const : [parseRemarkStatus(status)];
+  const statuses = status === "all" ? undefined : status === "active" ? ["open", "done", "wontfix"] as const : [parseRemarkStatus(status)];
   const chapterTag = c.req.query("chapter") || "";
   const chapter = ctx.book.chapters.find((ch) => ch.tag === chapterTag);
   if (chapterTag && !chapter) throw new UserError("No such chapter.", 404);
-  const remarks = await listRemarks(c.env.DB, { statuses, chapterId: chapter?.id });
+  const remarks = await listRemarks(c.env.DB, { statuses, chapterId: chapter?.id, confirmationFirst: true });
   return c.body(editor.remarksPage(ctx, remarks, status, chapterTag), 200, privateHtmlHeaders);
 });
 
@@ -228,6 +230,17 @@ app.get("/edit/section/:tag", async (c) => {
   const s = await c.env.DB.prepare("SELECT * FROM sections WHERE tag = ?").bind(c.req.param("tag")).first<SectionRow>();
   if (!s) return c.body(editor.errorPage(ctx, 404, "No such section."), 404, htmlHeaders);
   return c.body(editor.sectionEditPage(ctx, s), 200, htmlHeaders);
+});
+
+app.get("/edit/section/:tag/read", async (c) => {
+  const ctx = await loadCtx(c.env, true);
+  const s = await ctx.db.prepare("SELECT * FROM sections WHERE tag = ?").bind(c.req.param("tag")).first<SectionRow>();
+  if (!s) return c.body(editor.errorPage(ctx, 404, "No such section."), 404, privateHtmlHeaders);
+  const [{ results }, proofs] = await Promise.all([
+    ctx.db.prepare("SELECT * FROM results WHERE section_id = ? ORDER BY position, id").bind(s.id).all<ResultRow>(),
+    proofsFor(ctx.db, { sectionId: s.id }, true),
+  ]);
+  return c.body(await editor.sectionReadPage(ctx, s, results, proofs), 200, privateHtmlHeaders);
 });
 
 app.get("/edit/settings", async (c) => {
@@ -283,7 +296,11 @@ function remarkId(value: string): number {
 app.get("/api/edit/remarks", async (c) => {
   const status = c.req.query("status");
   const statuses = status === undefined ? undefined : [parseRemarkStatus(status)];
-  const remarks = await listRemarks(c.env.DB, { tag: c.req.query("tag"), statuses });
+  const section = c.req.query("section");
+  const sectionRow = section === undefined ? null :
+    await c.env.DB.prepare("SELECT id FROM sections WHERE tag = ?").bind(section).first<{ id: number }>();
+  if (section !== undefined && !sectionRow) throw new UserError("No such section.", 404);
+  const remarks = await listRemarks(c.env.DB, { tag: c.req.query("tag"), statuses, sectionId: sectionRow?.id });
   return c.json(remarks, 200, { "Cache-Control": "private, no-store" });
 });
 app.post("/api/edit/remarks", async (c) => {
@@ -293,6 +310,10 @@ app.post("/api/edit/remarks", async (c) => {
 app.post("/api/edit/remarks/:id", async (c) => {
   await updateRemark(c.env.DB, c.get("user").email, remarkId(c.req.param("id")), await jsonBody(c));
   return c.json({ ok: true });
+});
+app.post("/api/edit/remarks/:id/messages", async (c) => {
+  const remark = await appendRemarkMessage(c.env.DB, c.get("user").email, remarkId(c.req.param("id")), await jsonBody(c));
+  return c.json(remark, 201, { "Cache-Control": "private, no-store" });
 });
 app.post("/api/edit/remarks/:id/delete", async (c) => {
   await deleteRemark(c.env.DB, remarkId(c.req.param("id")));
@@ -311,6 +332,11 @@ app.post("/api/edit/preview", async (c) => {
 app.post("/api/edit/result/:tag", async (c) => {
   const out = await saveResult(c.env.DB, c.get("user").email, c.req.param("tag"), await jsonBody(c));
   return c.json({ ok: true, ...out });
+});
+app.post("/api/edit/block/:tag/:field", async (c) => {
+  const ctx = await loadCtx(c.env, true);
+  const out = await saveReadingBlock(ctx.db, c.get("user").email, c.req.param("tag"), c.req.param("field"), await jsonBody(c));
+  return c.json({ ...out, html: readerHtml(ctx, out.html, false) }, 200, { "Cache-Control": "private, no-store" });
 });
 app.post("/api/edit/understanding", async (c) => {
   await saveUnderstanding(c.env.DB, await jsonBody(c));

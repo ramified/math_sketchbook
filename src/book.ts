@@ -26,6 +26,10 @@ export interface Book {
   sectionById: Map<number, Entry>;
 }
 
+export function bookSections(book: Book): Entry[] {
+  return book.chapters.flatMap((chapter) => book.sectionsOf.get(chapter.id) ?? []);
+}
+
 export interface Ctx {
   env: Env;
   db: D1Database;
@@ -156,9 +160,9 @@ export function fillRefs(cached: string, book: Book): string {
   });
 }
 
-export function readerHtml(ctx: Ctx, cached: string): string {
+export function readerHtml(ctx: Ctx, cached: string, foldDrafts = ctx.settings.fold_drafts === "1"): string {
   const filled = fillRefs(cached, ctx.book);
-  return ctx.settings.fold_drafts === "1" ? filled : filled.replaceAll('<details class="draft-block">', '<details class="draft-block" open>');
+  return foldDrafts ? filled : filled.replaceAll('<details class="draft-block">', '<details class="draft-block" open>');
 }
 
 /** Like fillRefs but plain text (for titles, which are often inside links already). */

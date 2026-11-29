@@ -27,6 +27,19 @@ export const REMARK_FIELDS = ["statement", "proof", "intro", "general"] as const
 export const REMARK_STATUSES = ["open", "done", "wontfix", "closed"] as const;
 export type RemarkField = (typeof REMARK_FIELDS)[number];
 export type RemarkStatus = (typeof REMARK_STATUSES)[number];
+export const REMARK_STATUS_LABELS: Record<RemarkStatus, string> = {
+  open: "Waiting for AI",
+  done: "AI fixed — please review",
+  wontfix: "AI suggests no change",
+  closed: "Closed",
+};
+
+export interface RemarkMessage {
+  id: number;
+  author: "editor" | "ai";
+  body: string;
+  created_at: string;
+}
 
 export interface RemarkRow {
   id: number;
@@ -48,6 +61,7 @@ export interface RemarkRow {
 export interface Remark extends RemarkRow {
   source: string;
   anchor_ok: boolean;
+  messages: RemarkMessage[];
 }
 
 export const UNDERSTANDING_LEVELS = ["unclear", "partial", "clear"] as const;

@@ -1,15 +1,16 @@
-import { html, raw, type SafeHtml } from "../html.ts";
+import { html, type SafeHtml } from "../html.ts";
 
 export interface LayoutOpts {
   title: string;
   bookTitle: string;
   body: SafeHtml;
   editor?: boolean; // load editor assets
+  editorLoginHref?: string;
   foldDrafts?: boolean;
   description?: string;
 }
 
-const ASSET_VERSION = "12"; // bump when public/static files change, so browsers fetch the new ones
+const ASSET_VERSION = "16"; // bump when public/static files change, so browsers fetch the new ones
 
 export function layout(o: LayoutOpts): string {
   return "<!doctype html>\n" + html`<html lang="en">
@@ -26,18 +27,18 @@ ${o.editor ? html`<link rel="stylesheet" href="/static/editor.css?v=${ASSET_VERS
 ${!o.editor ? html`<script type="module" src="/static/pinboard.js?v=${ASSET_VERSION}"></script>` : ""}
 ${o.editor ? html`<script src="/static/editor.js?v=${ASSET_VERSION}" defer></script>` : ""}
 </head>
-<body class="${o.editor ? "editor-mode" : o.foldDrafts === false ? "drafts-unfolded" : ""}">
+<body class="${[o.editor ? "editor-mode" : "", o.foldDrafts === false ? "drafts-unfolded" : ""].filter(Boolean).join(" ")}">
 <header class="site-header">
   <a class="site-title" href="/">${o.bookTitle}</a>
   <nav>${o.editor ? html`<a href="/edit">Editor home</a> <a href="/edit/remarks">Remarks for AI</a> <a href="/">Public site</a>` : html`<a href="/">Contents</a> <a href="/bibliography">Bibliography</a>`}
     ${o.foldDrafts ? html`<label class="show-drafts-toggle"><input type="checkbox" id="show-drafts"> Show drafts</label>` : ""}
   </nav>
 </header>
-<main class="${o.editor ? "wide" : ""}">
+<main>
 ${o.body}
 </main>
 <footer class="site-footer">
-  ${o.editor ? "" : raw(`<a href="/edit">Editor login</a>`)}
+  ${o.editor ? "" : html`<a href="${o.editorLoginHref ?? "/edit"}">Editor login</a>`}
 </footer>
 </body>
 </html>`.value;

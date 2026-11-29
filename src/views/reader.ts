@@ -1,14 +1,14 @@
 import { html, raw, type SafeHtml } from "../html.ts";
-import { type Ctx, type Entry, titleHtml, statementHtml, proofHtml, introHtml, readerHtml } from "../book.ts";
+import { type Ctx, type Entry, bookSections, titleHtml, statementHtml, proofHtml, introHtml, readerHtml } from "../book.ts";
 import type { ProofRow, ResultRow, SectionRow } from "../types.ts";
 import { parseBibliography, renderTex, stripDraftNotes } from "../latex.ts";
 import { layout } from "./layout.ts";
 
-function page(ctx: Ctx, title: string, body: SafeHtml): string {
+function page(ctx: Ctx, title: string, body: SafeHtml, editorLoginHref?: string): string {
   const bookTitle = ctx.settings.book_title ?? "Notes";
   return layout({
     title: title ? `${stripDraftNotes(title)} — ${bookTitle}` : bookTitle, bookTitle, body,
-    foldDrafts: ctx.settings.fold_drafts === "1",
+    foldDrafts: ctx.settings.fold_drafts === "1", editorLoginHref,
   });
 }
 
@@ -18,7 +18,10 @@ export function entryHeading(ctx: Ctx, e: Entry): SafeHtml {
 }
 
 /** One result with its statement and proofs, in a section, on its own page, or in a knowl. */
-export async function resultBlock(ctx: Ctx, r: ResultRow, proofs: ProofRow[], place: "section" | "page" | "knowl" = "section"): Promise<SafeHtml> {
+export async function resultBlock(
+  ctx: Ctx, r: ResultRow, proofs: ProofRow[], place: "section" | "page" | "knowl" = "section",
+  editBlock?: (rendered: string, proof?: ProofRow) => SafeHtml,
+): Promise<SafeHtml> {
   const e = ctx.book.byTag.get(r.tag);
   if (!e) return html``;
   const statement = await statementHtml(ctx, r);
@@ -33,7 +36,7 @@ export async function resultBlock(ctx: Ctx, r: ResultRow, proofs: ProofRow[], pl
     const body = await proofHtml(ctx, p);
     const draftProof = fold && p.understanding === "unclear";
     const head = html`<span class="proof-label">${label}${draftProof ? " (draft)" : ""}.</span>`;
-    const content = html`<div class="proof-body">${raw(body)}<span class="qed" aria-label="end of proof">∎</span></div>`;
+    const content = html`<div class="proof-body">${editBlock ? editBlock(body, p) : raw(body)}<span class="qed" aria-label="end of proof">∎</span></div>`;
     proofParts.push(
       draftProof || place !== "page"
         ? html`<details class="proof${draftProof ? " draft-proof" : ""}"><summary>${head}</summary>${content}</details>`
@@ -43,12 +46,12 @@ export async function resultBlock(ctx: Ctx, r: ResultRow, proofs: ProofRow[], pl
   const heading = entryHeading(ctx, e);
   const headingLabel = sectionFold
     ? html`<span class="result-heading">${heading}</span>`
-    : place === "knowl" ? heading : html`<a class="result-link" href="/tag/${r.tag}">${heading}</a>`;
+    : place === "knowl" ? heading : html`<a class="result-link" href="${editBlock ? "/edit/result/" : "/tag/"}${r.tag}">${heading}</a>`;
   const headingContent = html`
     ${headingLabel}
     <a class="tag-link" href="/tag/${r.tag}" title="Permanent link">${r.tag}</a>
   `;
-  const content = html`<div class="statement">${raw(statement)}</div>${proofParts}`;
+  const content = html`<div class="statement">${editBlock ? editBlock(statement) : raw(statement)}</div>${proofParts}`;
   return html`<article class="result type-${r.type}${sectionFold && draft ? " draft-hidden" : ""}"${place === "knowl" ? "" : html` id="${r.tag}"`} data-tag="${r.tag}">
   ${sectionFold
     ? html`<details class="draft-result"><summary class="result-head">${headingContent}${draft ? html`<span class="draft-marker">draft</span>` : ""}</summary>${content}</details>`
@@ -111,7 +114,7 @@ export async function chapterPage(ctx: Ctx, ch: SectionRow): Promise<string> {
   return page(ctx, e.label, html`${breadcrumb(ctx, e)}
 <h1><span class="num">${e.label}</span> ${raw(titleHtml(ctx, ch.title))} <a class="tag-link" href="/tag/${ch.tag}">${ch.tag}</a></h1>
 ${pageIntroAndResults(ctx, intro)}
-<ol class="section-list">${secs.map((s) => html`<li><a href="/tag/${s.tag}"><span class="num">${s.number}</span> ${raw(titleHtml(ctx, s.title))}</a></li>`)}</ol>`);
+<ol class="section-list">${secs.map((s) => html`<li><a href="/tag/${s.tag}"><span class="num">${s.number}</span> ${raw(titleHtml(ctx, s.title))}</a></li>`)}</ol>`, `/edit/section/${ch.tag}`);
 }
 
 export async function sectionPage(ctx: Ctx, s: SectionRow, results: ResultRow[], proofsBy: Map<number, ProofRow[]>): Promise<string> {
@@ -120,7 +123,7 @@ export async function sectionPage(ctx: Ctx, s: SectionRow, results: ResultRow[],
   const blocks: SafeHtml[] = [];
   for (const r of results) if (ctx.book.byTag.has(r.tag)) blocks.push(await resultBlock(ctx, r, proofsBy.get(r.id) ?? []));
   // previous / next section across the whole book
-  const all = ctx.book.chapters.flatMap((c) => ctx.book.sectionsOf.get(c.id) ?? []);
+  const all = bookSections(ctx.book);
   const idx = all.findIndex((x) => x.id === s.id);
   const prev = all[idx - 1];
   const next = all[idx + 1];
@@ -130,7 +133,7 @@ ${pageIntroAndResults(ctx, intro, blocks)}
 <nav class="prevnext">
   ${prev ? html`<a href="/tag/${prev.tag}">← ${prev.number} ${raw(titleHtml(ctx, prev.title))}</a>` : html`<span></span>`}
   ${next ? html`<a href="/tag/${next.tag}">${next.number} ${raw(titleHtml(ctx, next.title))} →</a>` : html`<span></span>`}
-</nav>`);
+</nav>`, `/edit/section/${s.tag}/read`);
 }
 
 export async function resultPage(
@@ -138,6 +141,7 @@ export async function resultPage(
 ): Promise<string> {
   const e = ctx.book.byTag.get(r.tag)!;
   const section = ctx.book.sectionById.get(r.section_id);
+  const editorHref = `/edit/result/${r.tag}`;
   const inContext = section && e.listed && !(ctx.settings.fold_drafts === "1" && r.understanding === "unclear");
   const list = (tags: string[]) =>
     tags.length
@@ -150,13 +154,13 @@ export async function resultPage(
 ${await resultBlock(ctx, r, proofs, "page")}
 <div class="result-meta">
   <p>Permanent link: <code>/tag/${r.tag}</code>${aliases.length ? html` · also <code>${aliases.join(", ")}</code>` : ""}
-   · ${inContext ? html`<a href="/tag/${section.tag}#${r.tag}">view in context</a> · ` : ""}<a href="/edit/result/${r.tag}">edit</a></p>
+   · ${inContext ? html`<a href="/tag/${section.tag}#${r.tag}">view in context</a> · ` : ""}<a href="${editorHref}">edit</a></p>
   <div class="deps"><div><h2>Uses</h2>${list(usesTags)}</div><div><h2>Used by</h2>${list(usedByTags)}</div></div>
-</div>`);
+</div>`, editorHref);
 }
 
 export function retiredPage(ctx: Ctx, r: ResultRow, replacement: string | null): string {
-  return page(ctx, r.tag, html`<h1>Tag ${r.tag}</h1><p>This result has been retired.${replacement ? html` It was replaced by <a href="/tag/${replacement}">${replacement}</a>.` : ""}</p>`);
+  return page(ctx, r.tag, html`<h1>Tag ${r.tag}</h1><p>This result has been retired.${replacement ? html` It was replaced by <a href="/tag/${replacement}">${replacement}</a>.` : ""}</p>`, `/edit/result/${r.tag}`);
 }
 
 export function notFoundPage(ctx: Ctx, what: string): string {

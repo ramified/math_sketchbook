@@ -7,7 +7,7 @@ import { isAlias, isTag, randomTag } from "./tags.ts";
 import { macrosFor, refInserts, loadSettings } from "./book.ts";
 import {
   RESULT_TYPES, PROOF_STATUSES, GENERATORS, UNDERSTANDING_LEVELS, type ProofRow, type ResultRow, type SectionRow,
-  REMARK_FIELDS, REMARK_STATUSES, type Remark, type RemarkRow, type RemarkStatus,
+  REMARK_FIELDS, REMARK_STATUSES, type Remark, type RemarkMessage, type RemarkRow, type RemarkStatus,
   type ResultType, type ProofStatus, type Generator, type UnderstandingLevel,
 } from "./types.ts";
 
@@ -170,13 +170,28 @@ function remarkOffsets(start: unknown, end: unknown, quote?: string): [number | 
   return [from, to];
 }
 
-export async function listRemarks(db: D1Database, filters: {
+type RemarkQueryRow = RemarkRow & { source: string; messages: string };
+
+interface RemarkFilters {
+  id?: number;
   tag?: string;
   statuses?: readonly RemarkStatus[];
   chapterId?: number;
-} = {}): Promise<Remark[]> {
+  sectionId?: number;
+  confirmationFirst?: boolean;
+}
+
+function remarkFromRow({ messages, ...row }: RemarkQueryRow): Remark {
+  return { ...row, anchor_ok: row.source.includes(row.quote), messages: JSON.parse(messages) as RemarkMessage[] };
+}
+
+function selectRemarks(db: D1Database, filters: RemarkFilters) {
   const conditions: string[] = [];
   const params: (string | number)[] = [];
+  if (filters.id !== undefined) {
+    conditions.push("a.id = ?");
+    params.push(filters.id);
+  }
   if (filters.tag !== undefined) {
     conditions.push("a.target_tag = ?");
     params.push(remarkTag(filters.tag));
@@ -189,19 +204,29 @@ export async function listRemarks(db: D1Database, filters: {
     conditions.push("COALESCE(result_section.parent_id, s.parent_id, s.id) = ?");
     params.push(filters.chapterId);
   }
-  const { results } = await db.prepare(`
+  if (filters.sectionId !== undefined) {
+    conditions.push("COALESCE(r.section_id, s.id) = ?");
+    params.push(filters.sectionId);
+  }
+  return db.prepare(`
     SELECT a.*, COALESCE(CASE a.field
       WHEN 'statement' THEN r.statement_tex WHEN 'proof' THEN p.body_tex WHEN 'intro' THEN s.intro_tex
-    END, '') AS source
+    END, '') AS source,
+    (SELECT json_group_array(json_object('id', id, 'author', author, 'body', body, 'created_at', created_at))
+      FROM (SELECT id, author, body, created_at FROM ai_remark_messages WHERE remark_id = a.id ORDER BY id)) AS messages
     FROM ai_remarks a
     LEFT JOIN results r ON r.tag = a.target_tag
     LEFT JOIN proofs p ON p.id = a.proof_id AND p.result_id = r.id
     LEFT JOIN sections s ON s.tag = a.target_tag
     ${filters.chapterId !== undefined ? "LEFT JOIN sections result_section ON result_section.id = r.section_id" : ""}
     ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""}
-    ORDER BY a.id DESC
-  `).bind(...params).all<RemarkRow & { source: string }>();
-  return results.map((row) => ({ ...row, anchor_ok: row.source.includes(row.quote) }));
+    ORDER BY ${filters.confirmationFirst ? "CASE a.status WHEN 'open' THEN 1 WHEN 'closed' THEN 2 ELSE 0 END, a.updated_at DESC, " : ""}a.id DESC
+  `).bind(...params);
+}
+
+export async function listRemarks(db: D1Database, filters: RemarkFilters = {}): Promise<Remark[]> {
+  const { results } = await selectRemarks(db, filters).all<RemarkQueryRow>();
+  return results.map(remarkFromRow);
 }
 
 export async function createRemark(db: D1Database, author: string, body: Record<string, unknown>): Promise<number> {
@@ -247,20 +272,39 @@ export async function updateRemark(db: D1Database, author: string, id: number, b
     UPDATE ai_remarks SET ${entries.map(([key]) => `${key} = ?`).join(", ")}, updated_at = ?, updated_by = ?
     WHERE id = ? AND (field <> 'general' OR COALESCE(?, quote) = '')
       AND (? IS NULL OR COALESCE(?, quote) <> '')
-      AND (COALESCE(?, status) NOT IN ('done', 'wontfix') OR ${fields.ai_reply === undefined ? "ai_reply" : "?"} IS NOT NULL)
+      ${fields.ai_reply === null ? "AND NULLIF(ai_reply, '') IS NULL" : ""}
+      AND (COALESCE(?, status) NOT IN ('done', 'wontfix') OR ${fields.ai_reply === undefined ? "NULLIF(ai_reply, '')" : "?"} IS NOT NULL)
     RETURNING id
   `)
     .bind(...entries.map(([, value]) => value), now(), author, id, fields.quote ?? null,
       fields.start_off ?? null, fields.quote ?? null, fields.status ?? null,
       ...(fields.ai_reply === undefined ? [] : [fields.ai_reply])).first<{ id: number }>();
   if (row) return;
-  if (!(await db.prepare("SELECT id FROM ai_remarks WHERE id = ?").bind(id).first())) throw new UserError("No such remark.", 404);
+  const current = await db.prepare("SELECT ai_reply FROM ai_remarks WHERE id = ?").bind(id).first<Pick<RemarkRow, "ai_reply">>();
+  if (!current) throw new UserError("No such remark.", 404);
+  if (fields.ai_reply === null && current.ai_reply) throw new UserError("The latest AI reply is part of the thread.");
   throw new UserError("Check the quote and offsets. Done and wontfix remarks require a reply.");
 }
 
+export async function appendRemarkMessage(db: D1Database, author: string, id: number, body: Record<string, unknown>): Promise<Remark> {
+  const message = remarkNote(body.body);
+  const timestamp = now();
+  const [, , { results }] = await db.batch<RemarkQueryRow>([
+    db.prepare(`INSERT INTO ai_remark_messages (remark_id, author, body, created_at, created_by)
+      SELECT id, 'editor', ?, ?, ? FROM ai_remarks WHERE id = ?`).bind(message, timestamp, author, id),
+    db.prepare("UPDATE ai_remarks SET status = 'open', updated_at = ?, updated_by = ? WHERE id = ?").bind(timestamp, author, id),
+    selectRemarks(db, { id }),
+  ]);
+  if (!results.length) throw new UserError("No such remark.", 404);
+  return remarkFromRow(results[0]);
+}
+
 export async function deleteRemark(db: D1Database, id: number): Promise<void> {
-  const { meta } = await db.prepare("DELETE FROM ai_remarks WHERE id = ?").bind(id).run();
-  if (!meta.changes) throw new UserError("No such remark.", 404);
+  const [, { results }] = await db.batch([
+    db.prepare("DELETE FROM ai_remark_messages WHERE remark_id = ?").bind(id),
+    db.prepare("DELETE FROM ai_remarks WHERE id = ? RETURNING id").bind(id),
+  ]);
+  if (!results.length) throw new UserError("No such remark.", 404);
 }
 
 // ---------------------------------------------------------------------------------------------- results
@@ -543,6 +587,71 @@ export async function saveSection(db: D1Database, author: string, tag: string, b
   );
   await runBatch(db, stmts);
   return { warnings };
+}
+
+// Inline editing changes a single TeX field and shares the revision guards and
+// history used by the full editor. In particular, editing a draft keeps its visibility.
+export async function saveReadingBlock(
+  db: D1Database, author: string, tag: string, requestedField: string, body: Record<string, unknown>,
+) {
+  const field = oneOf(requestedField, ["intro", "statement", "proof"] as const, "block field");
+  const label = { intro: "Introduction", statement: "Statement", proof: "Proof" }[field];
+  const revision = int(body.revision, "revision");
+  if (body.tex == null) throw new UserError(`${label} must be text.`);
+  const ac = await loadAliasContext(db);
+  const tex = canonicalizeRefs(str(body.tex, MAX_TEX, label), ac);
+  const { macros } = macrosFor((await loadSettings(db)).macros ?? "");
+  const rendered = renderTex(tex, macros);
+  const warnings = [...rendered.warnings, ...unresolvedWarnings(rendered.refs, ac, label)];
+  const ts = now();
+  const op = crypto.randomUUID();
+  const nextRevision = revision + 1;
+  const stmts: D1PreparedStatement[] = [];
+
+  if (field === "intro") {
+    const s = await db.prepare("SELECT * FROM sections WHERE tag = ?").bind(tag).first<SectionRow>();
+    if (!s) throw new UserError("No such section.", 404);
+    const snapshot = { tag, kind: s.kind, title: s.title, intro_tex: s.intro_tex, parent_id: s.parent_id, position: s.position, appendix: s.appendix };
+    stmts.push(
+      guard(db, "sections", s.id, revision),
+      baselineRow(db, "section", s.id, s.revision, op, snapshot, s.updated_by),
+      db.prepare(`UPDATE sections SET intro_tex = ?, intro_html_cache = ?, revision = ?, updated_at = ?, updated_by = ?
+        WHERE id = ?`).bind(tex, rendered.html, nextRevision, ts, author, s.id),
+      revisionRow(db, "section", s.id, nextRevision, op, { ...snapshot, intro_tex: tex }, author),
+    );
+  } else if (field === "statement") {
+    const r = await db.prepare("SELECT * FROM results WHERE tag = ?").bind(tag).first<ResultRow>();
+    if (!r) throw new UserError("No such result.", 404);
+    const aliases = [...ac.aliasToTag].filter(([, target]) => target === tag).map(([alias]) => alias);
+    const snapshot = { tag, type: r.type, title: r.title, statement_tex: r.statement_tex, section_id: r.section_id, position: r.position, listed: r.listed, aliases };
+    if (rendered.refs.includes(tag)) warnings.push({ message: "The statement refers to itself." });
+    stmts.push(
+      guard(db, "results", r.id, revision),
+      resultRevisionRow(db, r.id, r.revision, op, snapshot, r.updated_by, true),
+      db.prepare(`UPDATE results SET statement_tex = ?, statement_html_cache = ?, revision = ?, updated_at = ?, updated_by = ?
+        WHERE id = ?`).bind(tex, rendered.html, nextRevision, ts, author, r.id),
+      resultRevisionRow(db, r.id, nextRevision, op, { ...snapshot, statement_tex: tex }, author),
+      db.prepare("DELETE FROM refs WHERE source_result_id = ? AND source_proof_id IS NULL").bind(r.id),
+      ...refInserts(db, r.id, rendered.refs, []),
+    );
+  } else {
+    const id = int(body.proof_id, "proof id");
+    const p = await db.prepare("SELECT p.* FROM proofs p JOIN results r ON r.id = p.result_id WHERE r.tag = ? AND p.id = ?")
+      .bind(tag, id).first<ProofRow>();
+    if (!p) throw new UserError("This proof no longer exists here. Reload the page.", 409);
+    const snapshot = proofSnapshot(p);
+    stmts.push(
+      guard(db, "proofs", p.id, revision),
+      baselineRow(db, "proof", p.id, p.revision, op, snapshot, null),
+      db.prepare(`UPDATE proofs SET body_tex = ?, body_html_cache = ?, revision = ?, updated_at = ?, updated_by = ?
+        WHERE id = ?`).bind(tex, rendered.html, nextRevision, ts, author, p.id),
+      revisionRow(db, "proof", p.id, nextRevision, op, { ...snapshot, body_tex: tex }, author),
+      db.prepare("DELETE FROM refs WHERE source_proof_id = ?").bind(p.id),
+      ...refInserts(db, p.result_id, [], [{ proofId: p.id, refs: rendered.refs }]),
+    );
+  }
+  await runBatch(db, stmts);
+  return { tex, revision: nextRevision, html: rendered.html, warnings };
 }
 
 // ---------------------------------------------------------------------------------------------- settings

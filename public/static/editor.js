@@ -26,68 +26,230 @@
     }
   }
 
+  const remarkUrl = "/api/edit/remarks";
   const mathSource = 'annotation[encoding="application/x-tex"]';
   const remarkField = (textarea) => ({ statement_tex: "statement", body_tex: "proof", intro_tex: "intro" })[textarea.name];
   const proofId = (textarea) => Number(textarea.closest("fieldset.proof-edit")?.dataset.id) || null;
+  const normal = (s) => s.replace(/\s+/g, " ").trim();
+  const editableDrafts = new Set();
+  let remarkLabels;
+
+  function cloneTemplate(selector) {
+    return document.querySelector(selector).content.firstElementChild.cloneNode(true);
+  }
+
+  function trackDraft(input, original = input.value) {
+    input.addEventListener("input", () => {
+      if (input.value === original) editableDrafts.delete(input);
+      else editableDrafts.add(input);
+    });
+  }
+
+  async function saveRemark(path, payload, status, container, onSave) {
+    const controls = [...container.querySelectorAll("button, textarea")].filter((control) => !control.disabled);
+    controls.forEach((control) => (control.disabled = true));
+    status.textContent = "Saving…";
+    try {
+      const out = await postJSON(remarkUrl + path, payload);
+      status.textContent = "Saved.";
+      onSave?.(out);
+    } catch (e) {
+      status.textContent = e.message;
+    } finally {
+      controls.forEach((control) => (control.disabled = false));
+    }
+  }
+
+  function remarkComposer({ label, initial = "", anchor, dismiss, save }) {
+    const form = cloneTemplate(".remark-form-template");
+    const note = form.querySelector(".remark-note-input");
+    const status = form.querySelector(".remark-status");
+    form.querySelector(".remark-form-label").textContent = label;
+    note.value = initial;
+    trackDraft(note);
+    if (anchor?.quote) {
+      const excerpt = document.createElement("pre");
+      excerpt.className = "remark-quote";
+      excerpt.textContent = anchor.quote;
+      form.prepend(excerpt);
+      if (anchor.start_off === null) {
+        const lost = document.createElement("p");
+        lost.className = "remark-lost";
+        lost.textContent = "Anchor lost";
+        excerpt.after(lost);
+      }
+    }
+    const close = () => {
+      editableDrafts.delete(note);
+      form.remove();
+      dismiss();
+    };
+    form.querySelector('[data-remark-action="save"]').onclick = () => {
+      if (!note.value.trim()) {
+        status.textContent = "Enter a message.";
+        note.focus();
+        return;
+      }
+      save(note.value, status, form, close);
+    };
+    form.querySelector('[data-remark-action="cancel"]').onclick = close;
+    return form;
+  }
+
+  function renderMessage(message) {
+    const item = cloneTemplate(".remark-message-template");
+    item.dataset.author = message.author;
+    item.querySelector(".remark-author").textContent = message.author === "ai" ? "AI" : "Editor";
+    const time = item.querySelector("time");
+    time.dateTime = message.created_at.replace(" ", "T") + "Z";
+    time.textContent = message.created_at + " UTC";
+    item.querySelector(".remark-message-body").textContent = message.body;
+    return item;
+  }
+
+  function setRemarkStatus(row, status) {
+    const badge = row.querySelector(".remark-badge");
+    badge.textContent = remarkLabels[status];
+    badge.dataset.status = status;
+    const close = row.querySelector('[data-remark-action="close"]');
+    const awaiting = status === "done" || status === "wontfix";
+    close.hidden = status === "closed";
+    close.textContent = awaiting ? "Satisfied, close" : "Close";
+    close.classList.toggle("primary", awaiting);
+    row.querySelector('[data-remark-action="continue"]').classList.toggle("primary", awaiting);
+  }
+
+  function wireRemarkActions(row, id, original, onSave) {
+    const actions = row.querySelector(".remark-actions");
+    const status = actions.querySelector(".remark-status");
+    const path = "/" + id;
+    actions.addEventListener("click", (event) => {
+      const action = event.target.closest("[data-remark-action]")?.dataset.remarkAction;
+      if (action === "continue" || action === "correct") {
+        const correct = action === "correct";
+        const form = remarkComposer({
+          label: correct ? "Correct original note" : "Reply",
+          initial: correct ? original : "",
+          dismiss: () => { actions.hidden = false; },
+          save(value, formStatus, container, done) {
+            saveRemark(correct ? path : path + "/messages", correct ? { note: value } : { body: value },
+              formStatus, container, (out) => { done(); onSave(action, out); });
+          },
+        });
+        actions.hidden = true;
+        row.append(form);
+        form.querySelector("textarea").focus();
+      } else if (action === "close") {
+        saveRemark(path, { status: "closed" }, status, actions, (out) => onSave(action, out));
+      } else if (action === "delete" && confirm("Delete this remark and all its messages?")) {
+        saveRemark(path + "/delete", {}, status, actions, (out) => onSave(action, out));
+      }
+    });
+  }
+
+  function wireRemarksOverview(overview) {
+    const filter = overview.dataset.status;
+    const list = overview.querySelector(".remarks-list");
+    for (const row of list.children) {
+      wireRemarkActions(row, row.dataset.id, "", (action, remark) => {
+        const status = action === "close" ? "closed" : remark.status;
+        if (filter === "all" || filter === status || (filter === "active" && status !== "closed")) {
+          setRemarkStatus(row, status);
+          if (action === "continue") {
+            row.querySelector(".remark-thread").replaceChildren(renderMessage(remark.messages.at(-1)));
+          }
+          const firstInGroup = [...list.children].find((item) => {
+            if (item === row) return false;
+            const current = item.querySelector(".remark-badge").dataset.status;
+            return status === "closed" ? current === "closed" : ["open", "closed"].includes(current);
+          });
+          list.insertBefore(row, firstInGroup || null);
+        } else {
+          row.remove();
+          overview.querySelector(".remark-empty").hidden = list.children.length > 0;
+        }
+      });
+    }
+  }
+
+  function highlightRemarks(preview, source, target, remarks) {
+    const quotes = remarks.filter((r) => r.target_tag === target.target_tag && r.field === target.field &&
+      r.proof_id === target.proof_id && r.quote && (r.status === "open" || r.status === "done") && source.includes(r.quote));
+    // Remove math and commands to approximate the words a reader sees.
+    const plain = (s) => normal(s.replace(/\$\$[\s\S]*?\$\$|\$[^$]*\$?|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)/g, " ")
+      .replace(/\\[a-zA-Z]+\*?/g, " ").replace(/[{}~]/g, " "));
+    const mathParts = (s) => [...s.matchAll(/\$\$([\s\S]+?)\$\$|\$([^$]+)\$|\\\(([\s\S]+?)\\\)|\\\[([\s\S]+?)\\\]/g)]
+      .map((m) => normal(m[1] || m[2] || m[3] || m[4])).filter((t) => t.length >= 2);
+    for (const block of preview.querySelectorAll("p, li, .math-display")) {
+      const previous = block.classList.contains("remark-highlight");
+      if (!quotes.length && !previous) continue;
+      const formulas = [...block.querySelectorAll(mathSource)].map((a) => normal(a.textContent));
+      const copy = block.cloneNode(true);
+      copy.querySelectorAll(".katex").forEach((k) => k.replaceWith(" "));
+      const text = normal(copy.textContent);
+      const notes = quotes.filter((r) => {
+        const quote = normal(r.quote);
+        if (!quote) return false;
+        if (formulas.some((tex) => tex && (tex.includes(quote) ||
+          (/^(\$|\\[[(]|\\begin\{)/.test(quote) && quote.includes(tex))))) return true;
+        if (mathParts(quote).some((m) => formulas.some((tex) => tex.includes(m)))) return true;
+        const words = plain(quote);
+        return !block.matches(".math-display") && words.length >= 3 && text.includes(words);
+      }).map((r) => r.messages.findLast((message) => message.author === "editor")?.body ?? r.note);
+      block.classList.toggle("remark-highlight", notes.length > 0);
+      if (notes.length) block.title = notes.join("\n\n");
+      else if (previous) block.removeAttribute("title");
+    }
+  }
 
   function wireRemarks(panel) {
-    const url = "/api/edit/remarks";
-    const target_tag = panel.dataset.tag;
+    const { tag, section } = panel.dataset;
     const list = panel.querySelector(".remarks-list");
     const loadStatus = panel.querySelector(".remark-status");
     const general = panel.querySelector(".general-remark");
+    const highlights = new Map();
     let remarks = [];
     let request = 0;
 
-    function highlight(textarea, preview) {
-      const field = remarkField(textarea);
-      const proof = proofId(textarea);
-      const quotes = remarks.filter((r) => r.field === field && r.proof_id === proof && r.quote &&
-        (r.status === "open" || r.status === "done") && textarea.value.includes(r.quote));
-      const normal = (s) => s.replace(/\s+/g, " ").trim();
-      // TeX source -> roughly the words a reader sees (math and commands dropped).
-      const plain = (s) => normal(s.replace(/\$\$[\s\S]*?\$\$|\$[^$]*\$?|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)/g, " ")
-        .replace(/\\[a-zA-Z]+\*?/g, " ").replace(/[{}~]/g, " "));
-      // Math pieces of a quote ($...$ or \(...\) contents), to match against KaTeX annotations.
-      const mathParts = (s) => [...s.matchAll(/\$\$([\s\S]+?)\$\$|\$([^$]+)\$|\\\(([\s\S]+?)\\\)|\\\[([\s\S]+?)\\\]/g)]
-        .map((m) => normal(m[1] || m[2] || m[3] || m[4])).filter((t) => t.length >= 2);
-      const visibleText = (block) => {
-        const copy = block.cloneNode(true);
-        copy.querySelectorAll(".katex").forEach((k) => k.replaceWith(" "));
-        return normal(copy.textContent);
-      };
-      for (const block of preview.querySelectorAll("p, li, .math-display")) {
-        const previous = block.classList.contains("remark-highlight");
-        if (!quotes.length && !previous) continue;
-        const formulas = [...block.querySelectorAll(mathSource)].map((a) => normal(a.textContent));
-        const text = visibleText(block);
-        const notes = quotes.filter((r) => {
-          const quote = normal(r.quote);
-          if (!quote) return false;
-          if (formulas.some((tex) => tex && (tex.includes(quote) ||
-            (/^(\$|\\[[(]|\\begin\{)/.test(quote) && quote.includes(tex))))) return true;
-          if (mathParts(quote).some((m) => formulas.some((tex) => tex.includes(m)))) return true;
-          const words = plain(quote);
-          return !block.matches(".math-display") && words.length >= 3 && text.includes(words);
-        }).map((r) => r.note);
-        block.classList.toggle("remark-highlight", notes.length > 0);
-        if (notes.length) block.title = notes.join("\n\n");
-        else if (previous) block.removeAttribute("title");
-      }
+    function renderRow(remark) {
+      const row = panel.querySelector(".remark-row-template").content.firstElementChild.cloneNode(true);
+      row.id = "remark-" + remark.id;
+      const find = (selector) => row.querySelector(selector);
+      const field = remark.field + (remark.proof_id ? " #" + remark.proof_id : "");
+      find(".remark-field").textContent = section ? remark.target_tag + " · " + field : field;
+      setRemarkStatus(row, remark.status);
+      find(".remark-lost").hidden = remark.anchor_ok;
+      find(".remark-quote").textContent = remark.quote;
+      find(".remark-quote").hidden = !remark.quote;
+      find(".remark-thread").append(...remark.messages.map(renderMessage));
+      wireRemarkActions(row, remark.id, remark.note, load);
+      return row;
     }
 
     async function load() {
       const mine = ++request;
       loadStatus.textContent = "Loading remarks…";
       try {
-        const response = await fetch(url + "?tag=" + encodeURIComponent(target_tag));
+        const params = new URLSearchParams(section ? { section } : { tag });
+        const response = await fetch(remarkUrl + "?" + params);
         if (!response.ok) throw new Error("HTTP " + response.status);
         const data = await response.json();
         if (mine !== request) return;
         remarks = data;
-        list.replaceChildren(...remarks.map(renderRow));
+        const old = new Map([...list.children].map((row) => [row.id, row]));
+        const rows = remarks.map((remark) => {
+          const row = old.get("remark-" + remark.id);
+          return row?.querySelector(".remark-form") ? row : renderRow(remark);
+        });
+        for (const row of old.values()) if (row.querySelector(".remark-form") && !rows.includes(row)) rows.push(row);
+        const focused = document.activeElement;
+        list.replaceChildren(...rows);
+        if (list.contains(focused)) focused.focus({ preventScroll: true });
         loadStatus.textContent = remarks.length ? "" : "No remarks yet.";
-        document.querySelectorAll("textarea[data-preview]").forEach((t) => highlight(t, t.closest(".tex-pair").querySelector(".preview")));
+        for (const [element, refresh] of highlights) {
+          if (element.isConnected) refresh();
+          else highlights.delete(element);
+        }
         const fragment = document.getElementById(location.hash.slice(1));
         if (mine === 1 && fragment?.matches(".remark-row")) fragment.scrollIntoView();
       } catch (e) {
@@ -95,128 +257,66 @@
       }
     }
 
-    async function save(path, payload, container, onSave) {
-      const status = container.querySelector(".remark-status") || loadStatus;
-      const controls = [...container.querySelectorAll("button, textarea")].filter((control) => !control.disabled);
-      controls.forEach((control) => (control.disabled = true));
-      status.textContent = "Saving…";
-      try {
-        await postJSON(url + path, payload);
-        status.textContent = "Saved.";
-        onSave?.();
-        await load();
-      } catch (e) {
-        status.textContent = e.message;
-      } finally {
-        controls.forEach((control) => (control.disabled = false));
-      }
-    }
-
-    function composer(anchor, onCancel, remark) {
-      const form = panel.querySelector(".remark-form-template").content.firstElementChild.cloneNode(true);
-      const note = form.querySelector(".remark-note-input");
-      const quoteField = form.querySelector(".remark-quote-field");
-      const quote = quoteField.querySelector("textarea");
-      const replyField = form.querySelector(".remark-reply-field");
-      const reply = replyField.querySelector("textarea");
-      note.value = remark?.note ?? "";
-      quote.value = remark?.quote ?? "";
-      reply.value = remark?.ai_reply ?? "";
-      quoteField.hidden = !remark || remark.field === "general";
-      replyField.hidden = !remark;
-      if (anchor?.quote) {
-        const excerpt = document.createElement("pre");
-        excerpt.className = "remark-quote";
-        excerpt.textContent = anchor.quote;
-        form.prepend(excerpt);
-        if (anchor.start_off === null) {
-          const lost = document.createElement("p");
-          lost.className = "remark-lost";
-          lost.textContent = "位置已失效 / anchor lost";
-          excerpt.after(lost);
-        }
-      }
-      form.querySelector('[data-remark-action="wontfix"]').hidden = !remark || remark.status === "closed";
-      async function submit(action) {
-        if (!note.value.trim()) {
-          form.querySelector(".remark-status").textContent = "Enter a remark.";
-          note.focus();
-          return;
-        }
-        const payload = { note: note.value };
-        if (!remark) {
-          await save("", { target_tag, ...anchor, ...payload }, form, onCancel);
-          return;
-        }
-        if (quote.value !== remark.quote) payload.quote = quote.value;
-        if (reply.value !== (remark.ai_reply ?? "")) payload.ai_reply = reply.value;
-        if (action === "wontfix") {
-          if (!reply.value.trim()) {
-            form.querySelector(".remark-status").textContent = "Enter a reason in Reply / reason.";
-            reply.focus();
-            return;
-          }
-          payload.status = "wontfix";
-        }
-        await save("/" + remark.id, payload, form, onCancel);
-      }
-      form.querySelector('[data-remark-action="save"]').onclick = () => submit("save");
-      form.querySelector('[data-remark-action="wontfix"]').onclick = () => submit("wontfix");
-      form.querySelector('[data-remark-action="cancel"]').onclick = onCancel;
-      return form;
-    }
-
-    function renderRow(remark) {
-      const row = panel.querySelector(".remark-row-template").content.firstElementChild.cloneNode(true);
-      row.id = "remark-" + remark.id;
-      const find = (selector) => row.querySelector(selector);
-      const badge = find(".remark-badge");
-      find(".remark-field").textContent = remark.field + (remark.proof_id ? " #" + remark.proof_id : "");
-      badge.textContent = remark.status;
-      badge.dataset.status = remark.status;
-      find(".remark-lost").hidden = remark.anchor_ok;
-      find(".remark-quote").textContent = remark.quote;
-      find(".remark-quote").hidden = !remark.quote;
-      find(".remark-note").textContent = remark.note;
-      find(".remark-reply").textContent = "Reply — " + (remark.ai_reply ?? "");
-      find(".remark-reply").hidden = !remark.ai_reply;
-      const actions = find(".remark-actions");
-      find('[data-remark-action="closed"]').hidden = !["done", "wontfix"].includes(remark.status);
-      find('[data-remark-action="open"]').hidden = remark.status === "open";
-      actions.addEventListener("click", (event) => {
-        const action = event.target.dataset.remarkAction;
-        const path = "/" + remark.id;
-        if (action === "edit") {
-          const form = composer(null, () => { form.remove(); actions.hidden = false; }, remark);
-          actions.hidden = true;
-          row.append(form);
-          form.querySelector(".remark-note-input").focus();
-        } else if (action === "delete") {
-          if (confirm("Delete this remark?")) save(path + "/delete", {}, row);
-        } else if (action) {
-          save(path, { status: action }, row);
-        }
-      });
-      return row;
-    }
-
+    const generalNote = general.elements.note;
+    trackDraft(generalNote);
     general.addEventListener("submit", (event) => {
       event.preventDefault();
-      save("", { target_tag, field: "general", note: general.elements.note.value }, general, () => general.reset());
+      saveRemark("", { target_tag: tag ?? section, field: "general", note: generalNote.value },
+        general.querySelector(".remark-status"), general, () => {
+          editableDrafts.delete(generalNote);
+          general.reset();
+          load();
+        });
     });
     load();
-    return { composer, highlight };
+    return {
+      composer(anchor, dismiss) {
+        return remarkComposer({
+          label: "Remark for AI",
+          anchor,
+          dismiss,
+          save(note, status, container, done) {
+            saveRemark("", { ...anchor, note }, status, container, () => { done(); load(); });
+          },
+        });
+      },
+      registerHighlight(preview, getSource, getTarget) {
+        const refresh = () => highlightRemarks(preview, getSource(), getTarget(), remarks);
+        highlights.set(preview, refresh);
+        refresh();
+        return refresh;
+      },
+    };
   }
 
-  function wireRemarkSelection(textarea, preview) {
-    const source = textarea.closest(".tex-source");
-    const button = source.querySelector(".remark-selection");
-    const field = remarkField(textarea);
+  function findRemarkQuote(source, quote) {
+    const index = source.indexOf(quote);
+    if (index >= 0) return { quote, start: index, end: index + quote.length };
+    const normalizedQuote = normal(quote);
+    const normalizedStart = source.replace(/\s+/g, " ").indexOf(normalizedQuote);
+    if (normalizedStart < 0) return { quote, start: null, end: null };
+    const normalizedEnd = normalizedStart + normalizedQuote.length;
+    let start = normalizedStart;
+    let end = normalizedEnd;
+    let removed = 0;
+    for (const gap of source.matchAll(/\s+/g)) {
+      const position = gap.index - removed;
+      if (position >= normalizedEnd) break;
+      const extra = gap[0].length - 1;
+      if (position < normalizedStart) start += extra;
+      end += extra;
+      removed += extra;
+    }
+    return { quote: source.slice(start, end), start, end };
+  }
+
+  function wireRemarkSelection({ preview, controls, getSource, getTarget, textarea }) {
+    const button = controls.querySelector(".remark-selection");
     let anchor;
     let form;
     let selectedInPreview = false;
     const offer = (quote, start, end) => {
-      anchor = quote ? { field, proof_id: proofId(textarea), quote, start_off: start, end_off: end } : null;
+      anchor = quote ? { ...getTarget(), quote, start_off: start, end_off: end } : null;
       button.hidden = !anchor || !!form;
     };
     function fromTextarea() {
@@ -224,22 +324,28 @@
       const end = textarea.selectionEnd;
       offer(textarea.value.slice(start, end), start, end);
     }
-    function fromPreview(quote) {
-      if (!quote) return;
-      const start = textarea.value.indexOf(quote);
-      const end = start + quote.length;
-      if (start >= 0) {
+    function fromPreview(text) {
+      if (!text?.trim()) return;
+      const { quote, start, end } = findRemarkQuote(getSource(), text.trim());
+      if (textarea && start !== null) {
         textarea.focus({ preventScroll: true });
         textarea.setSelectionRange(start, end);
       }
-      offer(quote, start < 0 ? null : start, start < 0 ? null : end);
+      offer(quote, start, end);
     }
-    textarea.addEventListener("select", fromTextarea);
-    textarea.addEventListener("mouseup", fromTextarea);
-    textarea.addEventListener("keyup", fromTextarea);
-    textarea.addEventListener("input", fromTextarea);
-    preview.addEventListener("mousedown", () => { selectedInPreview = false; });
-    preview.addEventListener("mouseup", () => {
+    if (textarea) {
+      for (const event of ["select", "mouseup", "keyup", "input"]) textarea.addEventListener(event, fromTextarea);
+    }
+    preview.addEventListener("mousedown", () => {
+      selectedInPreview = false;
+      offer("", null, null);
+    });
+    function placeOffer(event) {
+      if (textarea) return;
+      const view = controls.parentElement.getBoundingClientRect();
+      button.style.top = Math.max(0, Math.min(event.clientY - view.top, view.height - 30)) + "px";
+    }
+    preview.addEventListener("mouseup", (event) => {
       const selection = window.getSelection();
       if (!selection || selection.isCollapsed || !selection.rangeCount) return;
       const range = selection.getRangeAt(0);
@@ -248,37 +354,44 @@
       const formula = formulaAt(range.startContainer);
       const annotation = formula && formula === formulaAt(range.endContainer) ? formula.querySelector(mathSource) : null;
       selectedInPreview = true;
+      placeOffer(event);
       fromPreview(annotation?.textContent || selection.toString().trim());
     });
     preview.addEventListener("click", (event) => {
       if (selectedInPreview) return;
-      fromPreview(event.target.closest(".katex-display")?.querySelector(mathSource)?.textContent);
+      placeOffer(event);
+      fromPreview(event.target.closest(".katex-display, .math-display")?.querySelector(mathSource)?.textContent);
     });
     button.addEventListener("click", () => {
       if (!anchor || form) return;
+      if (anchor.field === "proof" && !anchor.proof_id) {
+        alert("Save this proof before adding a remark.");
+        return;
+      }
       button.hidden = true;
-      const dismiss = () => {
-        form.remove();
+      form = remarksPanel.composer(anchor, () => {
         form = null;
         offer("", null, null);
-      };
-      if (field === "proof" && !anchor.proof_id) {
-        form = document.createElement("p");
-        form.className = "remark-form muted";
-        form.textContent = "Save this proof before adding a remark.";
-      } else {
-        form = remarksPanel.composer(anchor, dismiss);
-      }
-      source.append(form);
-      form.querySelector("textarea")?.focus();
+      });
+      controls.append(form);
+      form.querySelector("textarea").focus();
     });
+    return () => offer("", null, null);
   }
 
   // ---- live preview
-  function wirePreview(textarea) {
+  // `target` is given by the whole-section page, whose blocks know their own tag/field/proof.
+  function wirePreview(textarea, trackFormEdits = true, target = null) {
     const pair = textarea.closest(".tex-pair");
     const preview = pair.querySelector(".preview");
     const warn = pair.querySelector(".preview-warnings");
+    const getSource = () => textarea.value;
+    const getTarget = target ? () => target : () => ({
+      target_tag: document.getElementById("ai-remarks").dataset.tag,
+      field: remarkField(textarea),
+      proof_id: proofId(textarea),
+    });
+    const highlight = (trackFormEdits || target) && remarksPanel?.registerHighlight(preview, getSource, getTarget);
     let timer = null;
     let seq = 0;
     const run = async () => {
@@ -287,19 +400,91 @@
         const out = await postJSON("/api/edit/preview", { tex: textarea.value });
         if (mine !== seq) return;
         preview.innerHTML = out.html || '<p class="muted">(empty)</p>';
-        remarksPanel?.highlight(textarea, preview);
+        if (highlight) highlight();
         showWarnings(warn, out.warnings);
       } catch (e) {
         if (mine === seq) showWarnings(warn, [{ message: "Preview failed: " + e.message }]);
       }
     };
     textarea.addEventListener("input", () => {
-      dirty = true;
+      if (trackFormEdits) dirty = true;
       clearTimeout(timer);
       timer = setTimeout(run, 350);
     });
-    if (remarksPanel) wireRemarkSelection(textarea, preview);
+    if (highlight) {
+      wireRemarkSelection({ preview, controls: pair.querySelector(".tex-source"), getSource, getTarget, textarea });
+    }
     run();
+  }
+
+  function wireReadingBlock(block) {
+    const { tex, revision, target_tag, field, proof_id, label } = JSON.parse(block.querySelector('script[type="application/json"]').textContent);
+    const target = { target_tag, field, proof_id };
+    let stored = { tex, revision };
+    const view = block.querySelector(".reading-view");
+    const rendered = view.querySelector(".reading-rendered");
+    const controls = view.querySelector(".reading-controls");
+    const edit = controls.querySelector(".reading-edit");
+    const resultStatus = block.querySelector(".reading-status");
+    const warnings = block.querySelector(".reading-warnings");
+    const getSource = () => stored.tex;
+    const getTarget = () => target;
+    const highlight = remarksPanel.registerHighlight(rendered, getSource, getTarget);
+    const clearOffer = wireRemarkSelection({ preview: rendered, controls, getSource, getTarget });
+
+    edit.addEventListener("click", () => {
+      resultStatus.textContent = "";
+      showWarnings(warnings);
+      const form = cloneTemplate("#reading-edit-template");
+      const input = form.elements.tex;
+      const status = form.querySelector(".save-status");
+      form.querySelector(".tex-label").textContent = label;
+      input.setAttribute("aria-label", label);
+      input.value = stored.tex;
+      trackDraft(input);
+      view.hidden = true;
+      view.after(form);
+      const dismiss = () => {
+        editableDrafts.delete(input);
+        form.remove();
+        view.hidden = false;
+        edit.focus({ preventScroll: true });
+      };
+      form.querySelector(".reading-cancel").addEventListener("click", dismiss);
+      clearOffer();
+      wirePreview(input, false, target);
+      input.focus();
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const enabled = form.querySelectorAll("button, textarea");
+        enabled.forEach((control) => (control.disabled = true));
+        status.classList.remove("error");
+        status.textContent = "Saving…";
+        try {
+          const out = await postJSON("/api/edit/block/" + target_tag + "/" + field, {
+            tex: input.value, revision: stored.revision, proof_id,
+          });
+          stored = { tex: out.tex, revision: out.revision };
+          rendered.innerHTML = out.html || '<p class="muted">(empty)</p>';
+          clearOffer();
+          highlight();
+          dismiss();
+          resultStatus.textContent = "Saved.";
+          showWarnings(warnings, out.warnings);
+        } catch (e) {
+          status.textContent = e.message;
+          status.classList.add("error");
+          enabled.forEach((control) => (control.disabled = false));
+          input.focus({ preventScroll: true });
+        }
+      });
+      form.addEventListener("keydown", (event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+          event.preventDefault();
+          if (!input.disabled) form.requestSubmit();
+        }
+      });
+    });
   }
 
   // ---- result form helpers
@@ -566,8 +751,13 @@
   }
 
   document.addEventListener("DOMContentLoaded", () => {
+    const labels = document.getElementById("remark-status-labels");
+    if (labels) remarkLabels = JSON.parse(labels.textContent);
     const panel = document.getElementById("ai-remarks");
     if (panel) remarksPanel = wireRemarks(panel);
+    const overview = document.getElementById("remarks-overview");
+    if (overview) wireRemarksOverview(overview);
+    document.querySelectorAll(".whole-section .reading-block").forEach(wireReadingBlock);
     const form = document.getElementById("edit-form");
     if (form) wireEditForm(form);
     const dashboard = document.querySelector(".edit-toc");
@@ -575,8 +765,17 @@
     wireCreateForms();
     wireSettings();
   });
+  document.addEventListener("keydown", (event) => {
+    if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.defaultPrevented ||
+      !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    const direction = event.key === "ArrowLeft" ? "prev" : "next";
+    const link = document.querySelector('[data-edit-direction="' + direction + '"]');
+    if (!link) return;
+    event.preventDefault();
+    if (!event.repeat) link.click();
+  });
   window.addEventListener("beforeunload", (e) => {
-    if (dirty) {
+    if (dirty || [...editableDrafts].some((input) => input.isConnected)) {
       e.preventDefault();
       e.returnValue = "";
     }

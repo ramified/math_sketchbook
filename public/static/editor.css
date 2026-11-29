@@ -1,12 +1,14 @@
-body.editor-mode { font-size: 16px; }
-.editor-mode main { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+body.editor-mode { container-type: inline-size; }
+.editor-mode main:not(:has(> .whole-section)) { font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.editor-mode main:has(> #edit-form, > .setting-form) { max-width: 52rem; }
 .editor-mode .preview { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; font-size: 17px; }
 
-.meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.6rem 1rem; margin: 0.8rem 0; }
+.meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0.6rem 1rem; margin: 0.8rem 0; }
 .meta-grid label, form > label, fieldset > label { display: flex; flex-direction: column; font-size: 0.85rem; color: var(--muted); gap: 0.2rem; }
 .meta-grid .span2 { grid-column: 1 / -1; }
 input, select, textarea, button { font: inherit; color: var(--fg); }
 input, select, textarea { background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 0.35rem 0.5rem; }
+input, select { min-width: 0; max-width: 100%; }
 textarea { width: 100%; font-family: ui-monospace, Consolas, monospace; font-size: 14px; line-height: 1.45; resize: vertical; }
 button { cursor: pointer; border: 1px solid var(--border); background: var(--accent-soft); border-radius: 4px; padding: 0.35rem 0.8rem; }
 button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
@@ -20,6 +22,16 @@ button.danger { color: var(--error); background: transparent; }
 .preview .draft-block { background: var(--accent-soft); padding: 0.35rem 0.65rem; }
 .preview-warnings, .warnings { grid-column: 1 / -1; color: var(--error); font-size: 0.85rem; margin: 0; }
 @media (max-width: 800px) { .tex-pair { grid-template-columns: minmax(0, 1fr); } }
+@media (width > 800px) {
+  .tex-pair {
+    /* The body supplies the available width, excluding any vertical scrollbar. */
+    --tex-pair-width: calc(min(100cqi, 90rem) - 2 * var(--main-gutter));
+    width: var(--tex-pair-width);
+    margin-inline: calc((100% - var(--tex-pair-width)) / 2);
+  }
+  /* Cover the fieldset outline where the wider row crosses it. */
+  .proof-edit > .tex-pair { position: relative; background: var(--bg); }
+}
 
 .remark-selection { position: absolute; top: 0.35rem; right: 0.4rem; padding: 0.2rem 0.5rem; font-size: 0.8rem; box-shadow: 0 1px 4px #0002; }
 .remarks-panel { border-top: 1px solid var(--border); margin-top: 2rem; padding-top: 0.5rem; }
@@ -32,17 +44,38 @@ button.danger { color: var(--error); background: transparent; }
 .remark-badge[data-status="done"] { background: #e2f3df; color: #174b21; }
 .remark-lost { color: var(--error); }
 .remark-quote { font: 0.85rem ui-monospace, Consolas, monospace; background: var(--accent-soft); padding: 0.4rem; }
-.remark-note, .remark-quote, .remark-reply { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0.45rem 0; }
-.remark-reply, .remark-status { font-size: 0.85rem; color: var(--muted); }
+.remark-quote, .remark-message-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0.45rem 0; }
+.remark-status { font-size: 0.85rem; color: var(--muted); }
+.remark-thread { list-style: none; padding: 0; margin: 0.55rem 0; }
+.remark-message { margin: 0.35rem 0 0.35rem 1.4rem; padding: 0.4rem 0.65rem; border-inline-start: 3px solid var(--accent); background: var(--accent-soft); }
+.remark-message[data-author="ai"] { margin-inline: 0 1.4rem; border-color: var(--border); background: transparent; }
+.remark-message .remark-author { font-weight: 650; margin-inline-end: 0.4rem; }
+.remark-more { position: relative; font-size: 0.85rem; }
+.remark-more summary { cursor: pointer; list-style: none; }
 .remark-status:empty { display: none; }
 .remark-actions, .remark-filters { display: flex; gap: 0.4rem 0.7rem; flex-wrap: wrap; align-items: end; }
 .remark-actions[hidden] { display: none; }
 .remark-form label { display: block; margin-bottom: 0.35rem; }
 .remark-form label[hidden] { display: none; }
 .general-remark { margin: 1rem 0; }
-.preview .remark-highlight { outline: 2px solid #f3da80; outline-offset: 2px; border-radius: 2px; }
+.general-remark textarea, .remark-form textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 0.3rem; }
+.general-remark > button, .general-remark > .remark-status { margin-top: 0.6rem; }
+.remark-form textarea + * { margin-top: 0.6rem; }
+.editor-mode .remark-highlight { outline: 2px solid #f3da80; outline-offset: 2px; border-radius: 2px; }
+.editor-prevnext { margin: 1rem 0; }
+.editor-prevnext a[data-edit-direction="next"] { text-align: end; }
+.reading-toc ul { display: flex; flex-wrap: wrap; gap: 0.35rem 1.1rem; list-style: none; padding: 0; font-size: 0.9rem; }
+.whole-section .reading-view { position: relative; }
+.whole-section .proof-body:has(> .reading-block > .reading-form) { padding-right: 0; }
+.reading-controls, .reading-form, .reading-status { font: 0.85rem system-ui, sans-serif; }
+.reading-controls { min-height: 1.8rem; margin-bottom: 0.45rem; }
+.reading-controls .reading-edit { padding: 0.15rem 0.5rem; }
+.reading-controls .remark-selection { z-index: 1; }
+.reading-rendered .math-display { cursor: pointer; }
+.reading-status { color: var(--ok); }
+.reading-status:empty, .reading-warnings:empty, .proof-body:has(.reading-form) > .qed { display: none; }
 
-fieldset.proof-edit { border: 1px solid var(--border); border-radius: 6px; margin: 1rem 0; padding: 0.4rem 1rem 0.8rem; }
+fieldset.proof-edit { min-inline-size: 0; border: 1px solid var(--border); border-radius: 6px; margin: 1rem 0; padding: 0.4rem 1rem 0.8rem; }
 fieldset.proof-edit.restored { border-color: var(--accent); border-width: 2px; }
 .proof-actions { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 0.5rem; }
 

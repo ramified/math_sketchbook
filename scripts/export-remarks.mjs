@@ -41,6 +41,7 @@ function main() {
     if (!reply || reply.length > 20_000 || reply.includes("\0")) throw new Error("Supply a reply of 1–20,000 characters.");
     const status = done !== undefined ? "done" : "wontfix";
     const literal = "'" + reply.replaceAll("'", "''") + "'";
+    // The migration's reply trigger appends the AI message in the same write.
     const rows = execute(`UPDATE ai_remarks SET status = '${status}', ai_reply = ${literal},
       updated_at = datetime('now'), updated_by = 'AI'
       WHERE id = ${id} AND status IN ('open', '${status}') RETURNING id`, values.remote);
@@ -50,20 +51,26 @@ function main() {
   }
   if (values.reply !== undefined) throw new Error("Use --reply with --mark-done or --mark-wontfix.");
 
-  const remarks = execute(`SELECT id, target_tag, field, proof_id, quote, note
-    FROM ai_remarks WHERE status = 'open' ORDER BY id`, values.remote);
+  const remarks = execute(`SELECT a.id, a.target_tag, a.field, a.proof_id, a.quote,
+    (SELECT json_group_array(json_object('author', author, 'body', body, 'created_at', created_at))
+      FROM (SELECT author, body, created_at FROM ai_remark_messages WHERE remark_id = a.id ORDER BY id)) AS messages
+    FROM ai_remarks a WHERE a.status = 'open' ORDER BY a.id`, values.remote);
   const date = new Date().toISOString().slice(0, 10);
   const mode = values.remote ? " --remote" : "";
   const blocks = remarks.map((remark) => [
     `## Remark #${remark.id}`,
     `- Tag \`${remark.target_tag}\`\n- Field \`${remark.field}\`${remark.proof_id === null ? "" : ` (proof #${remark.proof_id})`}`,
     remark.quote ? `Quote\n\n${fenced(remark.quote)}` : "Quote\n\nWhole object (no quote).",
-    `Note\n\n${fenced(remark.note)}`,
+    `Thread\n\n${JSON.parse(remark.messages).map((message) =>
+      `**${message.author === "ai" ? "AI" : "Editor"}** · ${message.created_at} UTC\n\n${fenced(message.body)}`,
+    ).join("\n\n")}`,
     `After fixing the source, run \`node scripts/export-remarks.mjs${mode} --mark-done ${remark.id} --reply "<text>"\`.` +
       ` When no change is warranted, run \`node scripts/export-remarks.mjs${mode} --mark-wontfix ${remark.id} --reply "<reason>"\`. The editor handles closure and reopening.`,
   ].join("\n\n"));
   const path = `implement_plan/tasks/${date}-remarks.md`;
-  writeFileSync(join(root, path), [`# Open AI remarks — ${date}`, ...(blocks.length ? blocks : ["No open remarks."]), ""].join("\n\n"));
+  writeFileSync(join(root, path), [`# Open AI remarks — ${date}`,
+    "Address the latest editor message in the context of the full thread.",
+    ...(blocks.length ? blocks : ["No open remarks."]), ""].join("\n\n"));
   console.log(`Exported ${remarks.length} open remark(s) to ${path}.`);
 }
 

@@ -8,7 +8,7 @@ import { parseArgs } from "node:util";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const require = createRequire(import.meta.url);
 
-function execute(command, remote) {
+function executeD1(command, remote) {
   const wrangler = join(dirname(require.resolve("wrangler/package.json")), "bin", "wrangler.js");
   const output = execFileSync(process.execPath, [
     wrangler, "d1", "execute", "grh-notes", remote ? "--remote" : "--local", "--json", "--command", command,
@@ -24,8 +24,8 @@ function fenced(text) {
   return `${fence}\n${text}\n${fence}`;
 }
 
-function main() {
-  const { values } = parseArgs({ options: {
+export function runExport(args, { execute = executeD1, write = writeFileSync } = {}) {
+  const { values } = parseArgs({ args, options: {
     remote: { type: "boolean" },
     "mark-done": { type: "string" },
     "mark-wontfix": { type: "string" },
@@ -44,17 +44,16 @@ function main() {
     // The migration's reply trigger appends the AI message in the same write.
     const rows = execute(`UPDATE ai_remarks SET status = '${status}', ai_reply = ${literal},
       updated_at = datetime('now'), updated_by = 'AI'
-      WHERE id = ${id} AND status IN ('open', '${status}') RETURNING id`, values.remote);
-    if (!rows.length) throw new Error(`Remark #${id} could not be marked ${status}. Check its id and current status.`);
-    console.log(`Remark #${id} marked ${status}.`);
-    return;
+      WHERE id = ${id} AND status IN ('open', '${status}') AND parked = 0 RETURNING id`, values.remote);
+    if (!rows.length) throw new Error(`Remark #${id} could not be marked ${status}. Check its id, status, and whether it is parked.`);
+    return `Remark #${id} marked ${status}.`;
   }
   if (values.reply !== undefined) throw new Error("Use --reply with --mark-done or --mark-wontfix.");
 
   const remarks = execute(`SELECT a.id, a.target_tag, a.field, a.proof_id, a.quote,
     (SELECT json_group_array(json_object('author', author, 'body', body, 'created_at', created_at))
       FROM (SELECT author, body, created_at FROM ai_remark_messages WHERE remark_id = a.id ORDER BY id)) AS messages
-    FROM ai_remarks a WHERE a.status = 'open' ORDER BY a.id`, values.remote);
+    FROM ai_remarks a WHERE a.status = 'open' AND a.parked = 0 ORDER BY a.id`, values.remote);
   const date = new Date().toISOString().slice(0, 10);
   const mode = values.remote ? " --remote" : "";
   const blocks = remarks.map((remark) => [
@@ -68,15 +67,17 @@ function main() {
       ` When no change is warranted, run \`node scripts/export-remarks.mjs${mode} --mark-wontfix ${remark.id} --reply "<reason>"\`. The editor handles closure and reopening.`,
   ].join("\n\n"));
   const path = `implement_plan/tasks/${date}-remarks.md`;
-  writeFileSync(join(root, path), [`# Open AI remarks — ${date}`,
+  write(join(root, path), [`# Open AI remarks — ${date}`,
     "Address the latest editor message in the context of the full thread.",
     ...(blocks.length ? blocks : ["No open remarks."]), ""].join("\n\n"));
-  console.log(`Exported ${remarks.length} open remark(s) to ${path}.`);
+  return `Exported ${remarks.length} open remark(s) to ${path}.`;
 }
 
-try {
-  main();
-} catch (error) {
-  console.error(error.message);
-  process.exitCode = 1;
+if (import.meta.main) {
+  try {
+    console.log(runExport(process.argv.slice(2)));
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
 }

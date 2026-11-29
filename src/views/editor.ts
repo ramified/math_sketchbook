@@ -2,7 +2,7 @@ import { html, raw, type SafeHtml } from "../html.ts";
 import { type Ctx, type Entry, bookSections, introHtml, titleHtml, typeName } from "../book.ts";
 import {
   RESULT_TYPES, PROOF_STATUSES, GENERATORS, STATUS_BADGES, UNDERSTANDING_LEVELS, UNDERSTANDING_LABELS,
-  REMARK_STATUSES, REMARK_STATUS_LABELS, type ProofRow, type Remark, type RemarkMessage, type RemarkStatus, type ResultRow, type SectionRow,
+  REMARK_STATUSES, REMARK_STATUS_LABELS, type ProofRow, type Remark, type RemarkMessage, type ResultRow, type SectionRow,
   type UnderstandingLevel, type User,
 } from "../types.ts";
 import { layout } from "./layout.ts";
@@ -59,24 +59,28 @@ function readSectionLink(tag: string, resultTag?: string): SafeHtml {
 }
 
 const remarksHeading = "Remarks for AI (private)";
+const remarkStatusLabels = { ...REMARK_STATUS_LABELS, parked: "Parked — for later" };
 
-function remarkActions(overviewStatus?: RemarkStatus): SafeHtml {
-  const awaiting = overviewStatus === "done" || overviewStatus === "wontfix";
+function remarkActions(remark?: Remark): SafeHtml {
+  const awaiting = !remark?.parked && (remark?.status === "done" || remark?.status === "wontfix");
   const buttonClass = awaiting ? raw(' class="primary"') : "";
   return html`<div class="remark-actions">
-    <button type="button" data-remark-action="close"${buttonClass}${!overviewStatus || overviewStatus === "closed" ? raw(" hidden") : ""}>${awaiting ? "Satisfied, close" : "Close"}</button>
+    <button type="button" data-remark-action="close"${buttonClass}${!remark || remark.parked || remark.status === "closed" ? raw(" hidden") : ""}>${awaiting ? "Satisfied, close" : "Close"}</button>
     <button type="button" data-remark-action="continue"${buttonClass}>Reply</button>
-    ${overviewStatus ? "" : html`<details class="remark-more">
+    <details class="remark-more">
       <summary>More ▾</summary>
-      <button type="button" data-remark-action="correct">Correct original note</button>
-      <button type="button" data-remark-action="delete" class="danger">Delete</button>
-    </details>`}
+      <div class="remark-more-items">
+        <button type="button" class="remark-park" data-remark-action="${remark?.parked ? "unpark" : "park"}">${remark?.parked ? "Send to AI" : "Park for later"}</button>
+        <button type="button" data-remark-action="correct">Correct original note</button>
+        <button type="button" data-remark-action="delete" class="danger">Delete</button>
+      </div>
+    </details>
     <span class="remark-status" role="status"></span>
   </div>`;
 }
 
 function remarkTemplates(): SafeHtml {
-  return html`${jsonScript("remark-status-labels", REMARK_STATUS_LABELS)}
+  return html`${jsonScript("remark-status-labels", remarkStatusLabels)}
   <template class="remark-form-template">
     <div class="remark-form">
       <label><span class="remark-form-label"></span> <textarea class="remark-note-input" rows="3" maxlength="20000"></textarea></label>
@@ -125,6 +129,7 @@ export function remarksPage(ctx: Ctx, remarks: Remark[], status: string, chapter
   <label>Status <select name="status">${options([
     { value: "active", label: "Waiting or ready for review" }, { value: "all", label: "All statuses" },
     ...REMARK_STATUSES.map((value) => ({ value, label: REMARK_STATUS_LABELS[value] })),
+    { value: "parked", label: "Parked" },
   ], status)}</select></label>
   <label>Chapter <select name="chapter">${options([
     { value: "", label: "All chapters" }, ...ctx.book.chapters.map((ch) => ({ value: ch.tag, label: `${ch.number} ${ch.title}` })),
@@ -136,16 +141,17 @@ export function remarksPage(ctx: Ctx, remarks: Remark[], status: string, chapter
 <ul class="remarks-list">${remarks.map((remark) => {
     const entry = ctx.book.byTag.get(remark.target_tag);
     const kind = entry?.kind === "result" ? "result" : "section";
-    return html`<li class="remark-row" id="remark-${remark.id}" data-id="${remark.id}">
+    const badge = remark.parked ? "parked" : remark.status;
+    return html`<li class="remark-row${remark.parked ? " parked" : ""}" id="remark-${remark.id}" data-id="${remark.id}">
   <div class="remark-meta">
     <a href="/edit/${kind}/${remark.target_tag}#remark-${remark.id}">${entry?.label ?? remark.target_tag}${entry?.title ? html` — ${raw(titleHtml(ctx, entry.title))}` : ""}</a>
     <code>${remark.target_tag}</code> · ${remark.field}${remark.proof_id === null ? "" : ` #${remark.proof_id}`}
-    <span class="remark-badge" data-status="${remark.status}">${REMARK_STATUS_LABELS[remark.status]}</span>
+    <span class="remark-badge" data-status="${badge}">${remarkStatusLabels[badge]}</span>
     ${remark.anchor_ok ? "" : html`<span class="remark-lost">Anchor lost</span>`}
   </div>
   ${remark.quote ? html`<pre class="remark-quote">${remark.quote}</pre>` : ""}
   <ol class="remark-thread">${remarkMessage(remark.messages.at(-1))}</ol>
-  ${remarkActions(remark.status)}
+  ${remarkActions(remark)}
 </li>`;
   })}</ul>
 ${remarkTemplates()}

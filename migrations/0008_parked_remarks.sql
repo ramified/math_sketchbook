@@ -1,0 +1,1 @@
+ALTER TABLE ai_remarks ADD COLUMN parked INTEGER NOT NULL DEFAULT 0 CHECK (parked IN (0, 1));

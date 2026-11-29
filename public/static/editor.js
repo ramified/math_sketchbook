@@ -107,42 +107,74 @@
     return item;
   }
 
-  function setRemarkStatus(row, status) {
+  function setRemarkStatus(row, { status, parked }) {
+    const displayStatus = parked ? "parked" : status;
     const badge = row.querySelector(".remark-badge");
-    badge.textContent = remarkLabels[status];
-    badge.dataset.status = status;
+    badge.textContent = remarkLabels[displayStatus];
+    badge.dataset.status = displayStatus;
+    row.classList.toggle("parked", !!parked);
     const close = row.querySelector('[data-remark-action="close"]');
-    const awaiting = status === "done" || status === "wontfix";
-    close.hidden = status === "closed";
+    const awaiting = !parked && (status === "done" || status === "wontfix");
+    close.hidden = !!parked || status === "closed";
     close.textContent = awaiting ? "Satisfied, close" : "Close";
     close.classList.toggle("primary", awaiting);
     row.querySelector('[data-remark-action="continue"]').classList.toggle("primary", awaiting);
+    const park = row.querySelector(".remark-park");
+    park.dataset.remarkAction = parked ? "unpark" : "park";
+    park.textContent = parked ? "Send to AI" : "Park for later";
   }
 
-  function wireRemarkActions(row, id, original, onSave) {
+  function wireRemarkActions(row, id, onSave) {
     const actions = row.querySelector(".remark-actions");
     const status = actions.querySelector(".remark-status");
+    const more = actions.querySelector(".remark-more");
     const path = "/" + id;
-    actions.addEventListener("click", (event) => {
-      const action = event.target.closest("[data-remark-action]")?.dataset.remarkAction;
+    const update = (payload) => saveRemark(path, payload, status, actions, (out) => onSave(out.remark));
+    actions.addEventListener("click", async (event) => {
+      const button = event.target.closest("[data-remark-action]");
+      if (!button) return;
+      const action = button.dataset.remarkAction;
+      if (more.open) {
+        more.open = false;
+        if (more.contains(button)) more.querySelector("summary").focus();
+      }
       if (action === "continue" || action === "correct") {
         const correct = action === "correct";
+        let initial = "";
+        if (correct) {
+          const controls = actions.querySelectorAll("button");
+          controls.forEach((control) => (control.disabled = true));
+          status.textContent = "Loading original note…";
+          try {
+            const response = await fetch(remarkUrl + path);
+            if (!response.ok) throw new Error("HTTP " + response.status);
+            initial = (await response.json()).note;
+            status.textContent = "";
+          } catch (e) {
+            status.textContent = "Could not load original note. " + e.message;
+            return;
+          } finally {
+            controls.forEach((control) => (control.disabled = false));
+          }
+        }
         const form = remarkComposer({
           label: correct ? "Correct original note" : "Reply",
-          initial: correct ? original : "",
+          initial,
           dismiss: () => { actions.hidden = false; },
           save(value, formStatus, container, done) {
             saveRemark(correct ? path : path + "/messages", correct ? { note: value } : { body: value },
-              formStatus, container, (out) => { done(); onSave(action, out); });
+              formStatus, container, (out) => { done(); onSave(correct ? out.remark : out); });
           },
         });
         actions.hidden = true;
         row.append(form);
         form.querySelector("textarea").focus();
       } else if (action === "close") {
-        saveRemark(path, { status: "closed" }, status, actions, (out) => onSave(action, out));
+        update({ status: "closed" });
+      } else if (action === "park" || action === "unpark") {
+        update({ parked: action === "park" });
       } else if (action === "delete" && confirm("Delete this remark and all its messages?")) {
-        saveRemark(path + "/delete", {}, status, actions, (out) => onSave(action, out));
+        saveRemark(path + "/delete", {}, status, actions, () => onSave(null));
       }
     });
   }
@@ -150,20 +182,22 @@
   function wireRemarksOverview(overview) {
     const filter = overview.dataset.status;
     const list = overview.querySelector(".remarks-list");
+    const group = (status) => ["open", "closed", "parked"].indexOf(status);
     for (const row of list.children) {
-      wireRemarkActions(row, row.dataset.id, "", (action, remark) => {
-        const status = action === "close" ? "closed" : remark.status;
-        if (filter === "all" || filter === status || (filter === "active" && status !== "closed")) {
-          setRemarkStatus(row, status);
-          if (action === "continue") {
-            row.querySelector(".remark-thread").replaceChildren(renderMessage(remark.messages.at(-1)));
-          }
+      wireRemarkActions(row, row.dataset.id, (remark) => {
+        const status = remark?.parked ? "parked" : remark?.status;
+        if (remark && (filter === "all" || filter === status || (filter === "active" && group(status) <= 0))) {
+          setRemarkStatus(row, remark);
+          row.querySelector(".remark-thread").replaceChildren(renderMessage(remark.messages.at(-1)));
           const firstInGroup = [...list.children].find((item) => {
             if (item === row) return false;
-            const current = item.querySelector(".remark-badge").dataset.status;
-            return status === "closed" ? current === "closed" : ["open", "closed"].includes(current);
+            return group(item.querySelector(".remark-badge").dataset.status) >= group(status);
           });
-          list.insertBefore(row, firstInGroup || null);
+          if (row.nextElementSibling !== (firstInGroup ?? null)) {
+            const focused = row.contains(document.activeElement) ? document.activeElement : null;
+            list.insertBefore(row, firstInGroup ?? null);
+            focused?.focus({ preventScroll: true });
+          }
         } else {
           row.remove();
           overview.querySelector(".remark-empty").hidden = list.children.length > 0;
@@ -174,20 +208,20 @@
 
   function highlightRemarks(preview, source, target, remarks) {
     const quotes = remarks.filter((r) => r.target_tag === target.target_tag && r.field === target.field &&
-      r.proof_id === target.proof_id && r.quote && (r.status === "open" || r.status === "done") && source.includes(r.quote));
+      r.proof_id === target.proof_id && r.quote && (r.parked || r.status === "open" || r.status === "done") && source.includes(r.quote));
     // Remove math and commands to approximate the words a reader sees.
     const plain = (s) => normal(s.replace(/\$\$[\s\S]*?\$\$|\$[^$]*\$?|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)/g, " ")
       .replace(/\\[a-zA-Z]+\*?/g, " ").replace(/[{}~]/g, " "));
     const mathParts = (s) => [...s.matchAll(/\$\$([\s\S]+?)\$\$|\$([^$]+)\$|\\\(([\s\S]+?)\\\)|\\\[([\s\S]+?)\\\]/g)]
       .map((m) => normal(m[1] || m[2] || m[3] || m[4])).filter((t) => t.length >= 2);
     for (const block of preview.querySelectorAll("p, li, .math-display")) {
-      const previous = block.classList.contains("remark-highlight");
+      const previous = block.matches(".remark-highlight, .remark-highlight-parked");
       if (!quotes.length && !previous) continue;
       const formulas = [...block.querySelectorAll(mathSource)].map((a) => normal(a.textContent));
       const copy = block.cloneNode(true);
       copy.querySelectorAll(".katex").forEach((k) => k.replaceWith(" "));
       const text = normal(copy.textContent);
-      const notes = quotes.filter((r) => {
+      const matches = quotes.filter((r) => {
         const quote = normal(r.quote);
         if (!quote) return false;
         if (formulas.some((tex) => tex && (tex.includes(quote) ||
@@ -195,9 +229,10 @@
         if (mathParts(quote).some((m) => formulas.some((tex) => tex.includes(m)))) return true;
         const words = plain(quote);
         return !block.matches(".math-display") && words.length >= 3 && text.includes(words);
-      }).map((r) => r.messages.findLast((message) => message.author === "editor")?.body ?? r.note);
-      block.classList.toggle("remark-highlight", notes.length > 0);
-      if (notes.length) block.title = notes.join("\n\n");
+      });
+      block.classList.toggle("remark-highlight", matches.some((r) => !r.parked));
+      block.classList.toggle("remark-highlight-parked", matches.some((r) => r.parked));
+      if (matches.length) block.title = matches.map((r) => r.messages.findLast((message) => message.author === "editor")?.body ?? r.note).join("\n\n");
       else if (previous) block.removeAttribute("title");
     }
   }
@@ -217,12 +252,12 @@
       const find = (selector) => row.querySelector(selector);
       const field = remark.field + (remark.proof_id ? " #" + remark.proof_id : "");
       find(".remark-field").textContent = section ? remark.target_tag + " · " + field : field;
-      setRemarkStatus(row, remark.status);
+      setRemarkStatus(row, remark);
       find(".remark-lost").hidden = remark.anchor_ok;
       find(".remark-quote").textContent = remark.quote;
       find(".remark-quote").hidden = !remark.quote;
       find(".remark-thread").append(...remark.messages.map(renderMessage));
-      wireRemarkActions(row, remark.id, remark.note, load);
+      wireRemarkActions(row, remark.id, load);
       return row;
     }
 

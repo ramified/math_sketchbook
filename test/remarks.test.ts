@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { test, type TestContext } from "node:test";
+import { runExport } from "../scripts/export-remarks.mjs";
 import { RENDER_VERSION } from "../src/book.ts";
 import app from "../src/index.ts";
 import { UserError, appendRemarkMessage, createRemark, deleteRemark, listRemarks, saveResult, updateRemark } from "../src/store.ts";
@@ -47,6 +48,7 @@ function fixture(t: TestContext, beforeThreads?: (sql: DatabaseSync) => void) {
   sql.exec(readFileSync(new URL("0006_ai_remarks.sql", migrations), "utf8"));
   beforeThreads?.(sql);
   sql.exec(readFileSync(new URL("0007_remark_threads.sql", migrations), "utf8"));
+  sql.exec(readFileSync(new URL("0008_parked_remarks.sql", migrations), "utf8"));
 
   // Run the application's prepared SQL and transactions against SQLite in memory.
   const queries: string[] = [];
@@ -85,7 +87,7 @@ test("migration preserves the legacy proof note and proof saves leave its column
   assert.equal(remarks.length, 1);
   assert.deepEqual(remarks[0], {
     id: 1, target_tag: "AB22", field: "proof", proof_id: 1, quote: "", start_off: null, end_off: null,
-    note: legacyNote, status: "open", ai_reply: null, source: "This is the proof.", anchor_ok: true,
+    note: legacyNote, status: "open", parked: 0, ai_reply: null, source: "This is the proof.", anchor_ok: true,
     created_at: "2026-11-25 11:22:33", updated_at: "2026-11-25 11:22:33", created_by: "reviewer", updated_by: "reviewer",
     messages: [{ id: 1, author: "editor", body: legacyNote, created_at: "2026-11-25 11:22:33" }],
   });
@@ -185,6 +187,8 @@ test("remark routes require editor auth and public readers never query or render
   const prod = { DB: db, ENVIRONMENT: "production", EDITOR_PASSWORD: "test-only-editor-password" } as Env;
   const request = (path: string, body?: unknown) => editorRequest(db, path, body);
   assert.equal((await app.request("/api/edit/remarks", undefined, prod)).status, 401);
+  assert.equal((await app.request("/api/edit/remarks/1", undefined, prod)).status, 401);
+  assert.equal((await app.request("/api/edit/remarks/1", { method: "POST" }, prod)).status, 401);
   assert.equal((await app.request("/api/edit/remarks/1/messages", { method: "POST" }, prod)).status, 401);
   assert.equal((await app.request("/edit/remarks", undefined, prod)).status, 303);
 
@@ -216,15 +220,107 @@ test("remark routes require editor auth and public readers never query or render
   assert.equal(thread.status, "open");
   assert.deepEqual(thread.messages.map(({ body }: { body: string }) => body), [secret, "Fixed", privateFollowUp]);
   assert.equal((await (await request("/api/edit/remarks?status=open&tag=AB22")).json())[0].messages.at(-1).body, privateFollowUp);
+  assert.equal((await request(`/api/edit/remarks/${id}`, { parked: true })).status, 200);
 
   queries.length = 0;
   for (const path of ["/", "/tag/AB22", "/tag/SE22", "/tag/CH22", "/api/knowl/AB22", "/api/knowl/SE22"]) {
     const response = await app.request(path, undefined, prod);
     assert.equal(response.status, 200, path);
-    assert.doesNotMatch(await response.text(), /Private AI annotation|Private legacy proof note|Private follow-up in the thread|\/edit\/remarks/, path);
+    assert.doesNotMatch(await response.text(), /Private AI annotation|Private legacy proof note|Private follow-up in the thread|Parked — for later|\/edit\/remarks/, path);
   }
   assert.ok(queries.every((query) => !/ai_remarks|ai_remark_messages/.test(query)));
   assert.equal((await request(`/api/edit/remarks/${id}/delete`, {})).status, 200);
+});
+
+test("parking preserves status and thread, while sending and replying reopen parked remarks", async (t) => {
+  const { db, sql } = fixture(t);
+  const id = await createRemark(db, author, { target_tag: "AB22", field: "statement", quote: "statement", note: "Read later" });
+  const path = `/api/edit/remarks/${id}`;
+  const read = async () => {
+    const response = await editorRequest(db, path);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    return response.json();
+  };
+  const update = (body: unknown) => editorRequest(db, path, body);
+  assert.equal((await read()).parked, 0);
+  assert.equal((await update({ parked: 1 })).status, 400);
+  assert.throws(() => sql.prepare("UPDATE ai_remarks SET parked = 2 WHERE id = ?").run(id), /CHECK constraint failed/);
+
+  await updateRemark(db, "AI", id, { status: "done", ai_reply: "Fixed." });
+  const { messages } = await read();
+  const park = await update({ parked: true });
+  assert.equal(park.status, 200);
+  const parked = await read();
+  assert.deepEqual(await park.json(), { ok: true, remark: parked });
+  assert.deepEqual([parked.parked, parked.status, parked.messages], [1, "done", messages]);
+
+  assert.equal((await update({ parked: false })).status, 200);
+  const sent = await read();
+  assert.deepEqual([sent.parked, sent.status, sent.messages], [0, "open", messages]);
+
+  await updateRemark(db, author, id, { status: "closed" });
+  await updateRemark(db, author, id, { parked: true });
+  const response = await editorRequest(db, path + "/messages", { body: "Take another look" });
+  assert.equal(response.status, 201);
+  const reply = await response.json();
+  assert.deepEqual([reply.parked, reply.status], [0, "open"]);
+  assert.deepEqual(reply.messages.slice(0, -1), messages);
+  assert.equal(reply.messages.at(-1).body, "Take another look");
+});
+
+test("overview filters parked remarks and shows their collapsed action menu", async (t) => {
+  const { db } = fixture(t);
+  const id = await createRemark(db, author, { target_tag: "SE22", field: "intro", quote: "introduction", note: "For later" });
+  await updateRemark(db, "AI", id, { status: "done", ai_reply: "Earlier answer" });
+  await updateRemark(db, author, id, { parked: true });
+  for (const [filter, showParked, showActive] of [
+    ["", false, true], ["?status=done", false, false], ["?status=parked", true, false], ["?status=all", true, true],
+    ["?status=parked&chapter=CH33", false, false],
+  ] as const) {
+    const response = await editorRequest(db, "/edit/remarks" + filter);
+    assert.equal(response.status, 200);
+    const page = await response.text();
+    assert.equal(page.includes(`id="remark-${id}"`), showParked, filter);
+    assert.equal(page.includes('id="remark-1"'), showActive, filter);
+    assert.match(page, /<option value="parked"(?: selected)?>Parked<\/option>/);
+    if (showParked) {
+      const row = page.match(/<li class="remark-row parked"[\s\S]*?<\/details>/)?.[0];
+      assert.ok(row);
+      assert.match(row, /data-status="parked">Parked — for later/);
+      assert.match(row, /data-remark-action="close" hidden/);
+      assert.match(row, /data-remark-action="continue">Reply/);
+      assert.match(row, /<details class="remark-more">\s*<summary>More ▾<\/summary>/);
+      assert.match(row, /data-remark-action="unpark">Send to AI/);
+      assert.match(row, /data-remark-action="correct">Correct original note/);
+      assert.match(row, /data-remark-action="delete" class="danger">Delete/);
+    }
+    if (showActive) assert.match(page, /data-remark-action="park">Park for later/);
+  }
+  const sectionRemarks = await (await editorRequest(db, "/api/edit/remarks?section=SE22")).json();
+  assert.equal(sectionRemarks.find((remark: { id: number }) => remark.id === id)?.parked, 1);
+});
+
+test("export excludes parked remarks and both outcome commands leave parked threads alone", async (t) => {
+  const { db, sql } = fixture(t);
+  const id = await createRemark(db, author, { target_tag: "AB22", field: "general", note: "Private parked export test" });
+  await updateRemark(db, author, id, { parked: true });
+  const [before] = await listRemarks(db, { id });
+  const execute = (query: string, remote?: boolean) => {
+    assert.equal(remote, undefined);
+    return sql.prepare(query).all();
+  };
+  let markdown = "";
+  assert.match(runExport([], { execute, write: (_path: string, text: string) => { markdown = text; } }), /Exported 1 open remark/);
+  assert.match(markdown, /Private legacy proof note/);
+  assert.doesNotMatch(markdown, /Private parked export test/);
+  for (const flag of ["--mark-done", "--mark-wontfix"]) {
+    assert.throws(() => runExport([flag, String(id), "--reply", "A reply"], { execute }), /whether it is parked/);
+  }
+  assert.deepEqual(await listRemarks(db, { id }), [before]);
+  await updateRemark(db, author, id, { parked: false });
+  assert.match(runExport(["--mark-done", String(id), "--reply", "A reply"], { execute }), /marked done/);
+  const [after] = await listRemarks(db, { id });
+  assert.deepEqual([after.status, after.messages.at(-1)?.body], ["done", "A reply"]);
 });
 
 test("overview prioritizes both AI outcomes and shows only the latest message, with follow-up actions", async (t) => {

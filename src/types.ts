@@ -51,6 +51,7 @@ export interface RemarkRow {
   end_off: number | null;
   note: string;
   status: RemarkStatus;
+  parked: 0 | 1;
   ai_reply: string | null;
   created_at: string;
   updated_at: string;

@@ -194,11 +194,13 @@ app.get("/edit", async (c) => {
 app.get("/edit/remarks", async (c) => {
   const ctx = await loadCtx(c.env, true);
   const status = c.req.query("status") || "active";
-  const statuses = status === "all" ? undefined : status === "active" ? ["open", "done", "wontfix"] as const : [parseRemarkStatus(status)];
+  const statuses = status === "all" || status === "parked" ? undefined
+    : status === "active" ? ["open", "done", "wontfix"] as const : [parseRemarkStatus(status)];
+  const parked = status === "all" ? undefined : status === "parked" ? 1 : 0;
   const chapterTag = c.req.query("chapter") || "";
   const chapter = ctx.book.chapters.find((ch) => ch.tag === chapterTag);
   if (chapterTag && !chapter) throw new UserError("No such chapter.", 404);
-  const remarks = await listRemarks(c.env.DB, { statuses, chapterId: chapter?.id, confirmationFirst: true });
+  const remarks = await listRemarks(c.env.DB, { statuses, parked, chapterId: chapter?.id, confirmationFirst: true });
   return c.body(editor.remarksPage(ctx, remarks, status, chapterTag), 200, privateHtmlHeaders);
 });
 
@@ -307,9 +309,14 @@ app.post("/api/edit/remarks", async (c) => {
   const id = await createRemark(c.env.DB, c.get("user").email, await jsonBody(c));
   return c.json({ ok: true, id }, 201);
 });
+app.get("/api/edit/remarks/:id", async (c) => {
+  const [remark] = await listRemarks(c.env.DB, { id: remarkId(c.req.param("id")) });
+  if (!remark) throw new UserError("No such remark.", 404);
+  return c.json(remark, 200, { "Cache-Control": "private, no-store" });
+});
 app.post("/api/edit/remarks/:id", async (c) => {
-  await updateRemark(c.env.DB, c.get("user").email, remarkId(c.req.param("id")), await jsonBody(c));
-  return c.json({ ok: true });
+  const remark = await updateRemark(c.env.DB, c.get("user").email, remarkId(c.req.param("id")), await jsonBody(c));
+  return c.json({ ok: true, remark }, 200, { "Cache-Control": "private, no-store" });
 });
 app.post("/api/edit/remarks/:id/messages", async (c) => {
   const remark = await appendRemarkMessage(c.env.DB, c.get("user").email, remarkId(c.req.param("id")), await jsonBody(c));

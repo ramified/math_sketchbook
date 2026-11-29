@@ -176,6 +176,7 @@ interface RemarkFilters {
   id?: number;
   tag?: string;
   statuses?: readonly RemarkStatus[];
+  parked?: RemarkRow["parked"];
   chapterId?: number;
   sectionId?: number;
   confirmationFirst?: boolean;
@@ -200,6 +201,10 @@ function selectRemarks(db: D1Database, filters: RemarkFilters) {
     conditions.push(`a.status IN (${filters.statuses.map(() => "?").join(", ")})`);
     params.push(...filters.statuses);
   }
+  if (filters.parked !== undefined) {
+    conditions.push("a.parked = ?");
+    params.push(filters.parked);
+  }
   if (filters.chapterId !== undefined) {
     conditions.push("COALESCE(result_section.parent_id, s.parent_id, s.id) = ?");
     params.push(filters.chapterId);
@@ -220,7 +225,7 @@ function selectRemarks(db: D1Database, filters: RemarkFilters) {
     LEFT JOIN sections s ON s.tag = a.target_tag
     ${filters.chapterId !== undefined ? "LEFT JOIN sections result_section ON result_section.id = r.section_id" : ""}
     ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""}
-    ORDER BY ${filters.confirmationFirst ? "CASE a.status WHEN 'open' THEN 1 WHEN 'closed' THEN 2 ELSE 0 END, a.updated_at DESC, " : ""}a.id DESC
+    ORDER BY ${filters.confirmationFirst ? "CASE WHEN a.parked = 1 THEN 3 WHEN a.status = 'closed' THEN 2 WHEN a.status = 'open' THEN 1 ELSE 0 END, a.updated_at DESC, " : ""}a.id DESC
   `).bind(...params);
 }
 
@@ -255,10 +260,15 @@ export async function createRemark(db: D1Database, author: string, body: Record<
   return row.id;
 }
 
-export async function updateRemark(db: D1Database, author: string, id: number, body: Record<string, unknown>): Promise<void> {
-  const fields: Partial<Pick<RemarkRow, "note" | "status" | "ai_reply" | "quote" | "start_off" | "end_off">> = {};
+export async function updateRemark(db: D1Database, author: string, id: number, body: Record<string, unknown>): Promise<Remark> {
+  const fields: Partial<Pick<RemarkRow, "note" | "status" | "parked" | "ai_reply" | "quote" | "start_off" | "end_off">> = {};
   if (body.note !== undefined) fields.note = remarkNote(body.note);
   if (body.status !== undefined) fields.status = parseRemarkStatus(body.status);
+  if (body.parked !== undefined) {
+    if (typeof body.parked !== "boolean") throw new UserError("Parked must be true or false.");
+    fields.parked = body.parked ? 1 : 0;
+    if (fields.parked === 0) fields.status = "open";
+  }
   if (body.ai_reply !== undefined) fields.ai_reply = str(body.ai_reply, 20_000, "Reply").trim() || null;
   if (body.quote !== undefined) fields.quote = str(body.quote, MAX_TEX, "Quote");
   if (fields.quote !== undefined || body.start_off !== undefined || body.end_off !== undefined) {
@@ -268,7 +278,7 @@ export async function updateRemark(db: D1Database, author: string, id: number, b
   if (!entries.length) throw new UserError("No remark changes supplied.");
 
   // Check the effective values inside the write so concurrent partial updates cannot invalidate each other.
-  const row = await db.prepare(`
+  const update = db.prepare(`
     UPDATE ai_remarks SET ${entries.map(([key]) => `${key} = ?`).join(", ")}, updated_at = ?, updated_by = ?
     WHERE id = ? AND (field <> 'general' OR COALESCE(?, quote) = '')
       AND (? IS NULL OR COALESCE(?, quote) <> '')
@@ -278,9 +288,9 @@ export async function updateRemark(db: D1Database, author: string, id: number, b
   `)
     .bind(...entries.map(([, value]) => value), now(), author, id, fields.quote ?? null,
       fields.start_off ?? null, fields.quote ?? null, fields.status ?? null,
-      ...(fields.ai_reply === undefined ? [] : [fields.ai_reply])).first<{ id: number }>();
-  if (row) return;
-  const current = await db.prepare("SELECT ai_reply FROM ai_remarks WHERE id = ?").bind(id).first<Pick<RemarkRow, "ai_reply">>();
+      ...(fields.ai_reply === undefined ? [] : [fields.ai_reply]));
+  const [updated, { results: [current] }] = await db.batch<RemarkQueryRow>([update, selectRemarks(db, { id })]);
+  if (updated.results.length) return remarkFromRow(current);
   if (!current) throw new UserError("No such remark.", 404);
   if (fields.ai_reply === null && current.ai_reply) throw new UserError("The latest AI reply is part of the thread.");
   throw new UserError("Check the quote and offsets. Done and wontfix remarks require a reply.");
@@ -292,7 +302,7 @@ export async function appendRemarkMessage(db: D1Database, author: string, id: nu
   const [, , { results }] = await db.batch<RemarkQueryRow>([
     db.prepare(`INSERT INTO ai_remark_messages (remark_id, author, body, created_at, created_by)
       SELECT id, 'editor', ?, ?, ? FROM ai_remarks WHERE id = ?`).bind(message, timestamp, author, id),
-    db.prepare("UPDATE ai_remarks SET status = 'open', updated_at = ?, updated_by = ? WHERE id = ?").bind(timestamp, author, id),
+    db.prepare("UPDATE ai_remarks SET status = 'open', parked = 0, updated_at = ?, updated_by = ? WHERE id = ?").bind(timestamp, author, id),
     selectRemarks(db, { id }),
   ]);
   if (!results.length) throw new UserError("No such remark.", 404);

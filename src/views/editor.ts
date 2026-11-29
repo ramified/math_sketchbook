@@ -2,7 +2,7 @@ import { html, raw, type SafeHtml } from "../html.ts";
 import { type Ctx, titleHtml, typeName } from "../book.ts";
 import {
   RESULT_TYPES, PROOF_STATUSES, GENERATORS, STATUS_BADGES, UNDERSTANDING_LEVELS, UNDERSTANDING_LABELS,
-  type ProofRow, type ResultRow, type SectionRow, type UnderstandingLevel, type User,
+  REMARK_STATUSES, type ProofRow, type Remark, type ResultRow, type SectionRow, type UnderstandingLevel, type User,
 } from "../types.ts";
 import { layout } from "./layout.ts";
 
@@ -26,10 +26,84 @@ function options<T extends string | number>(items: readonly { value: T; label: s
 function texPair(name: string, value: string, rows = 8, label = ""): SafeHtml {
   return html`<div class="tex-pair">
   <label class="tex-label">${label}</label>
-  <textarea name="${name}" rows="${rows}" spellcheck="false" data-preview>${value}</textarea>
+  <div class="tex-source">
+    <textarea name="${name}" aria-label="${label}" rows="${rows}" spellcheck="false" data-preview>
+${value}</textarea>
+    <button type="button" class="remark-selection" hidden>＋AI 批注</button>
+  </div>
   <div class="preview" aria-live="polite"></div>
   <ul class="preview-warnings"></ul>
 </div>`;
+}
+
+const remarksHeading = "给 AI 的意见（不公开）/ Remarks for AI (private)";
+
+function remarksPanel(tag: string): SafeHtml {
+  return html`<section id="ai-remarks" class="remarks-panel" data-tag="${tag}">
+  <h2>${remarksHeading}</h2>
+  <p class="remark-status" role="status"></p>
+  <ul class="remarks-list"></ul>
+  <form class="general-remark">
+    <label>General remark <textarea name="note" rows="3" maxlength="20000" required></textarea></label>
+    <button type="submit">Add remark</button>
+    <span class="remark-status" role="status"></span>
+  </form>
+  <template class="remark-row-template"><li class="remark-row">
+    <div class="remark-meta"><span class="remark-field"></span> <span class="remark-badge"></span> <span class="remark-lost" hidden>位置已失效 / anchor lost</span></div>
+    <pre class="remark-quote" hidden></pre>
+    <p class="remark-note"></p>
+    <p class="remark-reply" hidden></p>
+    <div class="remark-actions">
+      <button type="button" data-remark-action="edit">Edit</button>
+      <button type="button" data-remark-action="closed">Close</button>
+      <button type="button" data-remark-action="open">Reopen</button>
+      <button type="button" data-remark-action="delete" class="danger">Delete</button>
+    </div>
+  </li></template>
+  <template class="remark-form-template">
+    <div class="remark-form">
+      <label class="remark-quote-field" hidden>Quote <textarea rows="2" maxlength="200000"></textarea></label>
+      <label class="remark-reply-field" hidden>Reply / reason <textarea rows="2" maxlength="20000"></textarea></label>
+      <label>Remark <textarea class="remark-note-input" rows="3" maxlength="20000"></textarea></label>
+      <div class="remark-actions">
+        <button type="button" data-remark-action="save">Save</button>
+        <button type="button" data-remark-action="wontfix" hidden>Won’t fix</button>
+        <button type="button" data-remark-action="cancel">Cancel</button>
+        <span class="remark-status" role="status"></span>
+      </div>
+    </div>
+  </template>
+</section>`;
+}
+
+export function remarksPage(ctx: Ctx, remarks: Remark[], status: string, chapter: string): string {
+  return page(ctx, "Remarks for AI", html`<h1>${remarksHeading}</h1>
+<form class="remark-filters" method="get" action="/edit/remarks">
+  <label>Status <select name="status">${options([
+    { value: "active", label: "Open + done" }, { value: "all", label: "All statuses" },
+    ...REMARK_STATUSES.map((value) => ({ value, label: value === "wontfix" ? "Won’t fix" : typeName(value) })),
+  ], status)}</select></label>
+  <label>Chapter <select name="chapter">${options([
+    { value: "", label: "All chapters" }, ...ctx.book.chapters.map((ch) => ({ value: ch.tag, label: `${ch.number} ${ch.title}` })),
+  ], chapter)}</select></label>
+  <button type="submit">Filter</button>
+</form>
+${remarks.length === 0 ? html`<p class="muted">No remarks match these filters.</p>` : html`
+<ul class="remarks-list">${remarks.map((remark) => {
+    const entry = ctx.book.byTag.get(remark.target_tag);
+    const kind = entry?.kind === "result" ? "result" : "section";
+    return html`<li class="remark-row">
+  <div class="remark-meta">
+    <a href="/edit/${kind}/${remark.target_tag}#remark-${remark.id}">${entry?.label ?? remark.target_tag}${entry?.title ? ` — ${entry.title}` : ""}</a>
+    <code>${remark.target_tag}</code> · ${remark.field}${remark.proof_id === null ? "" : ` #${remark.proof_id}`}
+    <span class="remark-badge" data-status="${remark.status}">${remark.status}</span>
+    ${remark.anchor_ok ? "" : html`<span class="remark-lost">位置已失效 / anchor lost</span>`}
+  </div>
+  ${remark.quote ? html`<pre class="remark-quote">${remark.quote}</pre>` : ""}
+  <p class="remark-note">${remark.note}</p>
+  ${remark.ai_reply ? html`<p class="remark-reply">Reply — ${remark.ai_reply}</p>` : ""}
+</li>`;
+  })}</ul>`}`);
 }
 
 function markAll(tag: string, kind: "chapter" | "section"): SafeHtml {
@@ -106,7 +180,7 @@ export function resultEditPage(ctx: Ctx, r: ResultRow, proofs: ProofRow[], alias
     const s = restore.snapshot as Partial<ProofRow>;
     const restored = {
       body_tex: s.body_tex ?? "", status: s.status ?? "polishing", generated_by: s.generated_by ?? "human",
-      generator_detail: s.generator_detail ?? null, reviewed_by: s.reviewed_by ?? null, review_notes: s.review_notes ?? null,
+      generator_detail: s.generator_detail ?? null, reviewed_by: s.reviewed_by ?? null,
       ...(s.understanding === undefined ? {} : { understanding: s.understanding }),
     };
     const i = proofForms.findIndex((f) => f.p.id === restore.proofId);
@@ -148,7 +222,8 @@ ${jsonScript("sections-data", sections)}
     <small>Ctrl+S also saves.</small>
   </div>
   <ul id="save-warnings" class="warnings"></ul>
-</form>`);
+</form>
+${remarksPanel(r.tag)}`);
 }
 
 function proofFieldset(p: Partial<ProofRow>, restored = false): SafeHtml {
@@ -162,7 +237,6 @@ function proofFieldset(p: Partial<ProofRow>, restored = false): SafeHtml {
     <label>Reviewed by <input name="reviewed_by" value="${p.reviewed_by ?? ""}"></label>
   </div>
   ${texPair("body_tex", p.body_tex ?? "", 10, "Proof")}
-  <label>Review notes (not shown publicly) <textarea name="review_notes" rows="2">${p.review_notes ?? ""}</textarea></label>
   <div class="proof-actions">
     <button type="button" data-move="-1">↑</button> <button type="button" data-move="1">↓</button>
     <button type="button" class="danger" data-remove>Remove this proof</button>
@@ -191,7 +265,8 @@ export function sectionEditPage(ctx: Ctx, s: SectionRow): string {
   ${texPair("intro_tex", s.intro_tex, 6, "Introduction")}
   <div class="save-bar"><button type="submit" class="primary">Save &amp; publish</button> <span id="save-status" role="status"></span></div>
   <ul id="save-warnings" class="warnings"></ul>
-</form>`);
+</form>
+${remarksPanel(s.tag)}`);
 }
 
 export function settingsPage(ctx: Ctx, rows: { key: string; value: string; revision: number }[]): string {

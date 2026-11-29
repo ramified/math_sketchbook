@@ -12,13 +12,35 @@ button { cursor: pointer; border: 1px solid var(--border); background: var(--acc
 button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
 button.danger { color: var(--error); background: transparent; }
 
-.tex-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 1rem; margin: 0.8rem 0; }
+.tex-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.5rem 1rem; margin: 0.8rem 0; }
 .tex-label { grid-column: 1 / -1; font-weight: 600; font-size: 0.9rem; }
-.tex-pair textarea { min-height: 10rem; }
+.tex-source { position: relative; }
+.tex-source > textarea { min-height: 10rem; }
 .preview { border: 1px dashed var(--border); border-radius: 4px; padding: 0.4rem 0.8rem; min-height: 4rem; overflow-x: auto; }
 .preview .draft-block { background: var(--accent-soft); padding: 0.35rem 0.65rem; }
 .preview-warnings, .warnings { grid-column: 1 / -1; color: var(--error); font-size: 0.85rem; margin: 0; }
-@media (max-width: 800px) { .tex-pair { grid-template-columns: 1fr; } }
+@media (max-width: 800px) { .tex-pair { grid-template-columns: minmax(0, 1fr); } }
+
+.remark-selection { position: absolute; top: 0.35rem; right: 0.4rem; padding: 0.2rem 0.5rem; font-size: 0.8rem; box-shadow: 0 1px 4px #0002; }
+.remarks-panel { border-top: 1px solid var(--border); margin-top: 2rem; padding-top: 0.5rem; }
+.remarks-list { list-style: none; padding: 0; }
+.remark-row, .remark-form { border: 1px solid var(--border); border-radius: 6px; padding: 0.65rem 0.8rem; margin: 0.6rem 0; }
+.remark-row:target { border-color: var(--accent); }
+.remark-meta { font-size: 0.85rem; color: var(--muted); }
+.remark-badge { display: inline-block; background: var(--accent-soft); color: var(--fg); border-radius: 0.5rem; padding: 0.08rem 0.45rem; }
+.remark-badge[data-status="open"] { background: #fff0b5; color: #483800; }
+.remark-badge[data-status="done"] { background: #e2f3df; color: #174b21; }
+.remark-lost { color: var(--error); }
+.remark-quote { font: 0.85rem ui-monospace, Consolas, monospace; background: var(--accent-soft); padding: 0.4rem; }
+.remark-note, .remark-quote, .remark-reply { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0.45rem 0; }
+.remark-reply, .remark-status { font-size: 0.85rem; color: var(--muted); }
+.remark-status:empty { display: none; }
+.remark-actions, .remark-filters { display: flex; gap: 0.4rem 0.7rem; flex-wrap: wrap; align-items: end; }
+.remark-actions[hidden] { display: none; }
+.remark-form label { display: block; margin-bottom: 0.35rem; }
+.remark-form label[hidden] { display: none; }
+.general-remark { margin: 1rem 0; }
+.preview .remark-highlight { outline: 2px solid #f3da80; outline-offset: 2px; border-radius: 2px; }
 
 fieldset.proof-edit { border: 1px solid var(--border); border-radius: 6px; margin: 1rem 0; padding: 0.4rem 1rem 0.8rem; }
 fieldset.proof-edit.restored { border-color: var(--accent); border-width: 2px; }

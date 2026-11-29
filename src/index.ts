@@ -10,12 +10,14 @@ import * as reader from "./views/reader.ts";
 import * as editor from "./views/editor.ts";
 import {
   UserError, saveResult, createResult, createSection, saveSection, saveSetting, saveUnderstanding, loadAliasContext, previewTex,
+  createRemark, deleteRemark, listRemarks, parseRemarkStatus, updateRemark,
 } from "./store.ts";
 
 type AppEnv = { Bindings: Env; Variables: { user: User } };
 const app = new Hono<AppEnv>();
 
 const htmlHeaders = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" };
+const privateHtmlHeaders = { ...htmlHeaders, "Cache-Control": "private, no-store" };
 
 // ------------------------------------------------------------------------------------------- public pages
 
@@ -187,6 +189,17 @@ app.get("/edit", async (c) => {
   return c.body(editor.dashboardPage(ctx, c.get("user")), 200, htmlHeaders);
 });
 
+app.get("/edit/remarks", async (c) => {
+  const ctx = await loadCtx(c.env, true);
+  const status = c.req.query("status") || "active";
+  const statuses = status === "all" ? undefined : status === "active" ? ["open", "done"] as const : [parseRemarkStatus(status)];
+  const chapterTag = c.req.query("chapter") || "";
+  const chapter = ctx.book.chapters.find((ch) => ch.tag === chapterTag);
+  if (chapterTag && !chapter) throw new UserError("No such chapter.", 404);
+  const remarks = await listRemarks(c.env.DB, { statuses, chapterId: chapter?.id });
+  return c.body(editor.remarksPage(ctx, remarks, status, chapterTag), 200, privateHtmlHeaders);
+});
+
 app.get("/edit/result/:tag", async (c) => {
   const tag = c.req.param("tag");
   const ctx = await loadCtx(c.env, true);
@@ -260,6 +273,31 @@ async function jsonBody(c: Context<AppEnv>): Promise<Record<string, unknown>> {
   }
   throw new UserError("Invalid JSON body.");
 }
+
+function remarkId(value: string): number {
+  const id = Number(value);
+  if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(id)) throw new UserError("Invalid remark id.");
+  return id;
+}
+
+app.get("/api/edit/remarks", async (c) => {
+  const status = c.req.query("status");
+  const statuses = status === undefined ? undefined : [parseRemarkStatus(status)];
+  const remarks = await listRemarks(c.env.DB, { tag: c.req.query("tag"), statuses });
+  return c.json(remarks, 200, { "Cache-Control": "private, no-store" });
+});
+app.post("/api/edit/remarks", async (c) => {
+  const id = await createRemark(c.env.DB, c.get("user").email, await jsonBody(c));
+  return c.json({ ok: true, id }, 201);
+});
+app.post("/api/edit/remarks/:id", async (c) => {
+  await updateRemark(c.env.DB, c.get("user").email, remarkId(c.req.param("id")), await jsonBody(c));
+  return c.json({ ok: true });
+});
+app.post("/api/edit/remarks/:id/delete", async (c) => {
+  await deleteRemark(c.env.DB, remarkId(c.req.param("id")));
+  return c.json({ ok: true });
+});
 
 app.post("/api/edit/preview", async (c) => {
   const body = await jsonBody(c);

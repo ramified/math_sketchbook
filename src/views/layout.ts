@@ -9,7 +9,7 @@ export interface LayoutOpts {
   description?: string;
 }
 
-const ASSET_VERSION = "11"; // bump when public/static files change, so browsers fetch the new ones
+const ASSET_VERSION = "12"; // bump when public/static files change, so browsers fetch the new ones
 
 export function layout(o: LayoutOpts): string {
   return "<!doctype html>\n" + html`<html lang="en">
@@ -29,7 +29,7 @@ ${o.editor ? html`<script src="/static/editor.js?v=${ASSET_VERSION}" defer></scr
 <body class="${o.editor ? "editor-mode" : o.foldDrafts === false ? "drafts-unfolded" : ""}">
 <header class="site-header">
   <a class="site-title" href="/">${o.bookTitle}</a>
-  <nav>${o.editor ? html`<a href="/edit">Editor home</a> <a href="/">Public site</a>` : html`<a href="/">Contents</a> <a href="/bibliography">Bibliography</a>`}
+  <nav>${o.editor ? html`<a href="/edit">Editor home</a> <a href="/edit/remarks">Remarks for AI</a> <a href="/">Public site</a>` : html`<a href="/">Contents</a> <a href="/bibliography">Bibliography</a>`}
     ${o.foldDrafts ? html`<label class="show-drafts-toggle"><input type="checkbox" id="show-drafts"> Show drafts</label>` : ""}
   </nav>
 </header>

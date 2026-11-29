@@ -23,6 +23,33 @@ export const STATUS_BADGES: Record<ProofStatus, string> = {
 export const GENERATORS = ["human", "claude", "gpt"] as const;
 export type Generator = (typeof GENERATORS)[number];
 
+export const REMARK_FIELDS = ["statement", "proof", "intro", "general"] as const;
+export const REMARK_STATUSES = ["open", "done", "wontfix", "closed"] as const;
+export type RemarkField = (typeof REMARK_FIELDS)[number];
+export type RemarkStatus = (typeof REMARK_STATUSES)[number];
+
+export interface RemarkRow {
+  id: number;
+  target_tag: string;
+  field: RemarkField;
+  proof_id: number | null;
+  quote: string;
+  start_off: number | null;
+  end_off: number | null;
+  note: string;
+  status: RemarkStatus;
+  ai_reply: string | null;
+  created_at: string;
+  updated_at: string;
+  created_by: string | null;
+  updated_by: string | null;
+}
+
+export interface Remark extends RemarkRow {
+  source: string;
+  anchor_ok: boolean;
+}
+
 export const UNDERSTANDING_LEVELS = ["unclear", "partial", "clear"] as const;
 export type UnderstandingLevel = (typeof UNDERSTANDING_LEVELS)[number];
 export const UNDERSTANDING_LABELS: Record<UnderstandingLevel, string> = {

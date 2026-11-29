@@ -7,6 +7,7 @@ import { isAlias, isTag, randomTag } from "./tags.ts";
 import { macrosFor, refInserts, loadSettings } from "./book.ts";
 import {
   RESULT_TYPES, PROOF_STATUSES, GENERATORS, UNDERSTANDING_LEVELS, type ProofRow, type ResultRow, type SectionRow,
+  REMARK_FIELDS, REMARK_STATUSES, type Remark, type RemarkRow, type RemarkStatus,
   type ResultType, type ProofStatus, type Generator, type UnderstandingLevel,
 } from "./types.ts";
 
@@ -141,6 +142,127 @@ export function previewTex(tex: string, ac: AliasContext, macroSrc: string) {
   return { html: out.html, warnings };
 }
 
+// ---------------------------------------------------------------------------------------------- AI remarks
+
+export function parseRemarkStatus(status: unknown): RemarkStatus {
+  return oneOf(status, REMARK_STATUSES, "remark status");
+}
+
+function remarkTag(value: unknown): string {
+  const tag = str(value, 4, "Tag");
+  if (!isTag(tag)) throw new UserError("Invalid tag.");
+  return tag;
+}
+
+function remarkNote(value: unknown): string {
+  const note = str(value, 20_000, "Note");
+  if (!note.trim()) throw new UserError("Enter a remark.");
+  return note;
+}
+
+function remarkOffsets(start: unknown, end: unknown, quote?: string): [number | null, number | null] {
+  if (start == null && end == null) return [null, null];
+  const from = int(start, "start offset");
+  const to = int(end, "end offset");
+  if (from < 0 || to <= from || to > MAX_TEX || (quote !== undefined && to - from !== quote.length)) {
+    throw new UserError("Invalid remark offsets.");
+  }
+  return [from, to];
+}
+
+export async function listRemarks(db: D1Database, filters: {
+  tag?: string;
+  statuses?: readonly RemarkStatus[];
+  chapterId?: number;
+} = {}): Promise<Remark[]> {
+  const conditions: string[] = [];
+  const params: (string | number)[] = [];
+  if (filters.tag !== undefined) {
+    conditions.push("a.target_tag = ?");
+    params.push(remarkTag(filters.tag));
+  }
+  if (filters.statuses?.length) {
+    conditions.push(`a.status IN (${filters.statuses.map(() => "?").join(", ")})`);
+    params.push(...filters.statuses);
+  }
+  if (filters.chapterId !== undefined) {
+    conditions.push("COALESCE(result_section.parent_id, s.parent_id, s.id) = ?");
+    params.push(filters.chapterId);
+  }
+  const { results } = await db.prepare(`
+    SELECT a.*, COALESCE(CASE a.field
+      WHEN 'statement' THEN r.statement_tex WHEN 'proof' THEN p.body_tex WHEN 'intro' THEN s.intro_tex
+    END, '') AS source
+    FROM ai_remarks a
+    LEFT JOIN results r ON r.tag = a.target_tag
+    LEFT JOIN proofs p ON p.id = a.proof_id AND p.result_id = r.id
+    LEFT JOIN sections s ON s.tag = a.target_tag
+    ${filters.chapterId !== undefined ? "LEFT JOIN sections result_section ON result_section.id = r.section_id" : ""}
+    ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""}
+    ORDER BY a.id DESC
+  `).bind(...params).all<RemarkRow & { source: string }>();
+  return results.map((row) => ({ ...row, anchor_ok: row.source.includes(row.quote) }));
+}
+
+export async function createRemark(db: D1Database, author: string, body: Record<string, unknown>): Promise<number> {
+  const tag = remarkTag(body.target_tag);
+  const field = oneOf(body.field, REMARK_FIELDS, "remark field");
+  const quote = str(body.quote, MAX_TEX, "Quote");
+  const note = remarkNote(body.note);
+  const [start, end] = remarkOffsets(body.start_off, body.end_off, quote);
+  const proofId = body.proof_id == null ? null : int(body.proof_id, "proof id");
+  if (field === "proof" ? proofId === null || proofId <= 0 : proofId !== null) throw new UserError("Invalid proof id.");
+  if (field === "general" && quote) throw new UserError("General remarks cannot have a quote.");
+
+  // Resolve the target in the INSERT so a deleted proof cannot receive a new remark.
+  const row = await db.prepare(`
+    INSERT INTO ai_remarks (target_tag, field, proof_id, quote, start_off, end_off, note, created_by, updated_by)
+    SELECT t.tag, ?, ?, ?, ?, ?, ?, ?, ? FROM tags t
+    LEFT JOIN results r ON r.tag = t.tag
+    LEFT JOIN proofs p ON p.id = ? AND p.result_id = r.id
+    LEFT JOIN sections s ON s.tag = t.tag
+    WHERE t.tag = ? AND CASE ?
+      WHEN 'statement' THEN r.id IS NOT NULL WHEN 'proof' THEN p.id IS NOT NULL WHEN 'intro' THEN s.id IS NOT NULL
+      ELSE r.id IS NOT NULL OR s.id IS NOT NULL END
+    RETURNING id
+  `).bind(field, proofId, quote, start, end, note, author, author, proofId, tag, field).first<{ id: number }>();
+  if (!row) throw new UserError("No such remark target.", 404);
+  return row.id;
+}
+
+export async function updateRemark(db: D1Database, author: string, id: number, body: Record<string, unknown>): Promise<void> {
+  const fields: Partial<Pick<RemarkRow, "note" | "status" | "ai_reply" | "quote" | "start_off" | "end_off">> = {};
+  if (body.note !== undefined) fields.note = remarkNote(body.note);
+  if (body.status !== undefined) fields.status = parseRemarkStatus(body.status);
+  if (body.ai_reply !== undefined) fields.ai_reply = str(body.ai_reply, 20_000, "Reply").trim() || null;
+  if (body.quote !== undefined) fields.quote = str(body.quote, MAX_TEX, "Quote");
+  if (fields.quote !== undefined || body.start_off !== undefined || body.end_off !== undefined) {
+    [fields.start_off, fields.end_off] = remarkOffsets(body.start_off, body.end_off, fields.quote);
+  }
+  const entries = Object.entries(fields);
+  if (!entries.length) throw new UserError("No remark changes supplied.");
+
+  // Check the effective values inside the write so concurrent partial updates cannot invalidate each other.
+  const row = await db.prepare(`
+    UPDATE ai_remarks SET ${entries.map(([key]) => `${key} = ?`).join(", ")}, updated_at = ?, updated_by = ?
+    WHERE id = ? AND (field <> 'general' OR COALESCE(?, quote) = '')
+      AND (? IS NULL OR COALESCE(?, quote) <> '')
+      AND (COALESCE(?, status) NOT IN ('done', 'wontfix') OR ${fields.ai_reply === undefined ? "ai_reply" : "?"} IS NOT NULL)
+    RETURNING id
+  `)
+    .bind(...entries.map(([, value]) => value), now(), author, id, fields.quote ?? null,
+      fields.start_off ?? null, fields.quote ?? null, fields.status ?? null,
+      ...(fields.ai_reply === undefined ? [] : [fields.ai_reply])).first<{ id: number }>();
+  if (row) return;
+  if (!(await db.prepare("SELECT id FROM ai_remarks WHERE id = ?").bind(id).first())) throw new UserError("No such remark.", 404);
+  throw new UserError("Check the quote and offsets. Done and wontfix remarks require a reply.");
+}
+
+export async function deleteRemark(db: D1Database, id: number): Promise<void> {
+  const { meta } = await db.prepare("DELETE FROM ai_remarks WHERE id = ?").bind(id).run();
+  if (!meta.changes) throw new UserError("No such remark.", 404);
+}
+
 // ---------------------------------------------------------------------------------------------- results
 
 export interface ProofInput {
@@ -152,7 +274,6 @@ export interface ProofInput {
   generated_by: Generator;
   generator_detail: string;
   reviewed_by: string;
-  review_notes: string;
 }
 
 export async function saveResult(db: D1Database, author: string, tag: string, body: Record<string, unknown>): Promise<{ warnings: Warning[] }> {
@@ -178,7 +299,6 @@ export async function saveResult(db: D1Database, author: string, tag: string, bo
     generated_by: oneOf<Generator>(p.generated_by, GENERATORS, "generated_by"),
     generator_detail: str(p.generator_detail, 300, "Generator detail").trim(),
     reviewed_by: str(p.reviewed_by, 200, "Reviewed by").trim(),
-    review_notes: str(p.review_notes, 20_000, "Review notes"),
   }));
   if (proofsIn.length > 30) throw new UserError("Too many proofs.");
 
@@ -233,7 +353,7 @@ export async function saveResult(db: D1Database, author: string, tag: string, bo
     const old = p.id === undefined ? undefined : byId.get(p.id);
     const fields = {
       body_tex: bodyTex, status: p.status, generated_by: p.generated_by, generator_detail: p.generator_detail || null,
-      reviewed_by: p.reviewed_by || null, review_notes: p.review_notes || null, position,
+      reviewed_by: p.reviewed_by || null, position,
       understanding: p.understanding ?? old?.understanding ?? "unclear",
     };
     if (p.id !== undefined) {
@@ -246,10 +366,10 @@ export async function saveResult(db: D1Database, author: string, tag: string, bo
       if (changed) {
         proofWrites.push(
           db.prepare(`UPDATE proofs SET body_tex=?, body_html_cache=?, status=?, generated_by=?, generator_detail=?, reviewed_by=?,
-                      review_notes=?, position=?, understanding=?, revision=revision+1, updated_at=?, updated_by=? WHERE id=?`)
+                      position=?, understanding=?, revision=revision+1, updated_at=?, updated_by=? WHERE id=?`)
             .bind(fields.body_tex, out.html, fields.status, fields.generated_by, fields.generator_detail, fields.reviewed_by,
-              fields.review_notes, position, fields.understanding, ts, author, p.id),
-          revisionRow(db, "proof", p.id, p.revision + 1, op, { result_id: existing.id, ...fields }, author),
+              position, fields.understanding, ts, author, p.id),
+          revisionRow(db, "proof", p.id, p.revision + 1, op, { ...proofSnapshot(old), ...fields }, author),
         );
       }
     } else {
@@ -257,9 +377,9 @@ export async function saveResult(db: D1Database, author: string, tag: string, bo
       proofRefs.push({ proofId: id, refs: out.refs });
       proofWrites.push(
         db.prepare(`INSERT INTO proofs (id, result_id, position, body_tex, body_html_cache, status, generated_by, generator_detail,
-                    reviewed_by, review_notes, understanding, created_at, updated_at, created_by, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+                    reviewed_by, understanding, created_at, updated_at, created_by, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
           .bind(id, existing.id, position, fields.body_tex, out.html, fields.status, fields.generated_by, fields.generator_detail,
-            fields.reviewed_by, fields.review_notes, fields.understanding, ts, ts, author, author),
+            fields.reviewed_by, fields.understanding, ts, ts, author, author),
         revisionRow(db, "proof", id, 1, op, { result_id: existing.id, ...fields }, author),
       );
     }

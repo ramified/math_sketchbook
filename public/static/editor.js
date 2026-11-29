@@ -2,6 +2,7 @@
 (() => {
   "use strict";
   let dirty = false;
+  let remarksPanel;
 
   async function postJSON(url, data) {
     const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
@@ -25,6 +26,254 @@
     }
   }
 
+  const mathSource = 'annotation[encoding="application/x-tex"]';
+  const remarkField = (textarea) => ({ statement_tex: "statement", body_tex: "proof", intro_tex: "intro" })[textarea.name];
+  const proofId = (textarea) => Number(textarea.closest("fieldset.proof-edit")?.dataset.id) || null;
+
+  function wireRemarks(panel) {
+    const url = "/api/edit/remarks";
+    const target_tag = panel.dataset.tag;
+    const list = panel.querySelector(".remarks-list");
+    const loadStatus = panel.querySelector(".remark-status");
+    const general = panel.querySelector(".general-remark");
+    let remarks = [];
+    let request = 0;
+
+    function highlight(textarea, preview) {
+      const field = remarkField(textarea);
+      const proof = proofId(textarea);
+      const quotes = remarks.filter((r) => r.field === field && r.proof_id === proof && r.quote &&
+        (r.status === "open" || r.status === "done") && textarea.value.includes(r.quote));
+      const normal = (s) => s.replace(/\s+/g, " ").trim();
+      // TeX source -> roughly the words a reader sees (math and commands dropped).
+      const plain = (s) => normal(s.replace(/\$\$[\s\S]*?\$\$|\$[^$]*\$?|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)/g, " ")
+        .replace(/\\[a-zA-Z]+\*?/g, " ").replace(/[{}~]/g, " "));
+      // Math pieces of a quote ($...$ or \(...\) contents), to match against KaTeX annotations.
+      const mathParts = (s) => [...s.matchAll(/\$\$([\s\S]+?)\$\$|\$([^$]+)\$|\\\(([\s\S]+?)\\\)|\\\[([\s\S]+?)\\\]/g)]
+        .map((m) => normal(m[1] || m[2] || m[3] || m[4])).filter((t) => t.length >= 2);
+      const visibleText = (block) => {
+        const copy = block.cloneNode(true);
+        copy.querySelectorAll(".katex").forEach((k) => k.replaceWith(" "));
+        return normal(copy.textContent);
+      };
+      for (const block of preview.querySelectorAll("p, li, .math-display")) {
+        const previous = block.classList.contains("remark-highlight");
+        if (!quotes.length && !previous) continue;
+        const formulas = [...block.querySelectorAll(mathSource)].map((a) => normal(a.textContent));
+        const text = visibleText(block);
+        const notes = quotes.filter((r) => {
+          const quote = normal(r.quote);
+          if (!quote) return false;
+          if (formulas.some((tex) => tex && (tex.includes(quote) ||
+            (/^(\$|\\[[(]|\\begin\{)/.test(quote) && quote.includes(tex))))) return true;
+          if (mathParts(quote).some((m) => formulas.some((tex) => tex.includes(m)))) return true;
+          const words = plain(quote);
+          return !block.matches(".math-display") && words.length >= 3 && text.includes(words);
+        }).map((r) => r.note);
+        block.classList.toggle("remark-highlight", notes.length > 0);
+        if (notes.length) block.title = notes.join("\n\n");
+        else if (previous) block.removeAttribute("title");
+      }
+    }
+
+    async function load() {
+      const mine = ++request;
+      loadStatus.textContent = "Loading remarks…";
+      try {
+        const response = await fetch(url + "?tag=" + encodeURIComponent(target_tag));
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        const data = await response.json();
+        if (mine !== request) return;
+        remarks = data;
+        list.replaceChildren(...remarks.map(renderRow));
+        loadStatus.textContent = remarks.length ? "" : "No remarks yet.";
+        document.querySelectorAll("textarea[data-preview]").forEach((t) => highlight(t, t.closest(".tex-pair").querySelector(".preview")));
+        const fragment = document.getElementById(location.hash.slice(1));
+        if (mine === 1 && fragment?.matches(".remark-row")) fragment.scrollIntoView();
+      } catch (e) {
+        if (mine === request) loadStatus.textContent = "Could not load remarks. " + e.message;
+      }
+    }
+
+    async function save(path, payload, container, onSave) {
+      const status = container.querySelector(".remark-status") || loadStatus;
+      const controls = [...container.querySelectorAll("button, textarea")].filter((control) => !control.disabled);
+      controls.forEach((control) => (control.disabled = true));
+      status.textContent = "Saving…";
+      try {
+        await postJSON(url + path, payload);
+        status.textContent = "Saved.";
+        onSave?.();
+        await load();
+      } catch (e) {
+        status.textContent = e.message;
+      } finally {
+        controls.forEach((control) => (control.disabled = false));
+      }
+    }
+
+    function composer(anchor, onCancel, remark) {
+      const form = panel.querySelector(".remark-form-template").content.firstElementChild.cloneNode(true);
+      const note = form.querySelector(".remark-note-input");
+      const quoteField = form.querySelector(".remark-quote-field");
+      const quote = quoteField.querySelector("textarea");
+      const replyField = form.querySelector(".remark-reply-field");
+      const reply = replyField.querySelector("textarea");
+      note.value = remark?.note ?? "";
+      quote.value = remark?.quote ?? "";
+      reply.value = remark?.ai_reply ?? "";
+      quoteField.hidden = !remark || remark.field === "general";
+      replyField.hidden = !remark;
+      if (anchor?.quote) {
+        const excerpt = document.createElement("pre");
+        excerpt.className = "remark-quote";
+        excerpt.textContent = anchor.quote;
+        form.prepend(excerpt);
+        if (anchor.start_off === null) {
+          const lost = document.createElement("p");
+          lost.className = "remark-lost";
+          lost.textContent = "位置已失效 / anchor lost";
+          excerpt.after(lost);
+        }
+      }
+      form.querySelector('[data-remark-action="wontfix"]').hidden = !remark || remark.status === "closed";
+      async function submit(action) {
+        if (!note.value.trim()) {
+          form.querySelector(".remark-status").textContent = "Enter a remark.";
+          note.focus();
+          return;
+        }
+        const payload = { note: note.value };
+        if (!remark) {
+          await save("", { target_tag, ...anchor, ...payload }, form, onCancel);
+          return;
+        }
+        if (quote.value !== remark.quote) payload.quote = quote.value;
+        if (reply.value !== (remark.ai_reply ?? "")) payload.ai_reply = reply.value;
+        if (action === "wontfix") {
+          if (!reply.value.trim()) {
+            form.querySelector(".remark-status").textContent = "Enter a reason in Reply / reason.";
+            reply.focus();
+            return;
+          }
+          payload.status = "wontfix";
+        }
+        await save("/" + remark.id, payload, form, onCancel);
+      }
+      form.querySelector('[data-remark-action="save"]').onclick = () => submit("save");
+      form.querySelector('[data-remark-action="wontfix"]').onclick = () => submit("wontfix");
+      form.querySelector('[data-remark-action="cancel"]').onclick = onCancel;
+      return form;
+    }
+
+    function renderRow(remark) {
+      const row = panel.querySelector(".remark-row-template").content.firstElementChild.cloneNode(true);
+      row.id = "remark-" + remark.id;
+      const find = (selector) => row.querySelector(selector);
+      const badge = find(".remark-badge");
+      find(".remark-field").textContent = remark.field + (remark.proof_id ? " #" + remark.proof_id : "");
+      badge.textContent = remark.status;
+      badge.dataset.status = remark.status;
+      find(".remark-lost").hidden = remark.anchor_ok;
+      find(".remark-quote").textContent = remark.quote;
+      find(".remark-quote").hidden = !remark.quote;
+      find(".remark-note").textContent = remark.note;
+      find(".remark-reply").textContent = "Reply — " + (remark.ai_reply ?? "");
+      find(".remark-reply").hidden = !remark.ai_reply;
+      const actions = find(".remark-actions");
+      find('[data-remark-action="closed"]').hidden = !["done", "wontfix"].includes(remark.status);
+      find('[data-remark-action="open"]').hidden = remark.status === "open";
+      actions.addEventListener("click", (event) => {
+        const action = event.target.dataset.remarkAction;
+        const path = "/" + remark.id;
+        if (action === "edit") {
+          const form = composer(null, () => { form.remove(); actions.hidden = false; }, remark);
+          actions.hidden = true;
+          row.append(form);
+          form.querySelector(".remark-note-input").focus();
+        } else if (action === "delete") {
+          if (confirm("Delete this remark?")) save(path + "/delete", {}, row);
+        } else if (action) {
+          save(path, { status: action }, row);
+        }
+      });
+      return row;
+    }
+
+    general.addEventListener("submit", (event) => {
+      event.preventDefault();
+      save("", { target_tag, field: "general", note: general.elements.note.value }, general, () => general.reset());
+    });
+    load();
+    return { composer, highlight };
+  }
+
+  function wireRemarkSelection(textarea, preview) {
+    const source = textarea.closest(".tex-source");
+    const button = source.querySelector(".remark-selection");
+    const field = remarkField(textarea);
+    let anchor;
+    let form;
+    let selectedInPreview = false;
+    const offer = (quote, start, end) => {
+      anchor = quote ? { field, proof_id: proofId(textarea), quote, start_off: start, end_off: end } : null;
+      button.hidden = !anchor || !!form;
+    };
+    function fromTextarea() {
+      const start = textarea.selectionStart;
+      const end = textarea.selectionEnd;
+      offer(textarea.value.slice(start, end), start, end);
+    }
+    function fromPreview(quote) {
+      if (!quote) return;
+      const start = textarea.value.indexOf(quote);
+      const end = start + quote.length;
+      if (start >= 0) {
+        textarea.focus({ preventScroll: true });
+        textarea.setSelectionRange(start, end);
+      }
+      offer(quote, start < 0 ? null : start, start < 0 ? null : end);
+    }
+    textarea.addEventListener("select", fromTextarea);
+    textarea.addEventListener("mouseup", fromTextarea);
+    textarea.addEventListener("keyup", fromTextarea);
+    textarea.addEventListener("input", fromTextarea);
+    preview.addEventListener("mousedown", () => { selectedInPreview = false; });
+    preview.addEventListener("mouseup", () => {
+      const selection = window.getSelection();
+      if (!selection || selection.isCollapsed || !selection.rangeCount) return;
+      const range = selection.getRangeAt(0);
+      if (!preview.contains(range.commonAncestorContainer)) return;
+      const formulaAt = (node) => (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement)?.closest(".katex");
+      const formula = formulaAt(range.startContainer);
+      const annotation = formula && formula === formulaAt(range.endContainer) ? formula.querySelector(mathSource) : null;
+      selectedInPreview = true;
+      fromPreview(annotation?.textContent || selection.toString().trim());
+    });
+    preview.addEventListener("click", (event) => {
+      if (selectedInPreview) return;
+      fromPreview(event.target.closest(".katex-display")?.querySelector(mathSource)?.textContent);
+    });
+    button.addEventListener("click", () => {
+      if (!anchor || form) return;
+      button.hidden = true;
+      const dismiss = () => {
+        form.remove();
+        form = null;
+        offer("", null, null);
+      };
+      if (field === "proof" && !anchor.proof_id) {
+        form = document.createElement("p");
+        form.className = "remark-form muted";
+        form.textContent = "Save this proof before adding a remark.";
+      } else {
+        form = remarksPanel.composer(anchor, dismiss);
+      }
+      source.append(form);
+      form.querySelector("textarea")?.focus();
+    });
+  }
+
   // ---- live preview
   function wirePreview(textarea) {
     const pair = textarea.closest(".tex-pair");
@@ -38,6 +287,7 @@
         const out = await postJSON("/api/edit/preview", { tex: textarea.value });
         if (mine !== seq) return;
         preview.innerHTML = out.html || '<p class="muted">(empty)</p>';
+        remarksPanel?.highlight(textarea, preview);
         showWarnings(warn, out.warnings);
       } catch (e) {
         if (mine === seq) showWarnings(warn, [{ message: "Preview failed: " + e.message }]);
@@ -48,6 +298,7 @@
       clearTimeout(timer);
       timer = setTimeout(run, 350);
     });
+    if (remarksPanel) wireRemarkSelection(textarea, preview);
     run();
   }
 
@@ -132,7 +383,6 @@
         generated_by: f("generated_by"),
         generator_detail: f("generator_detail"),
         reviewed_by: f("reviewed_by"),
-        review_notes: f("review_notes"),
       };
     });
     return data;
@@ -141,7 +391,7 @@
   function wireEditForm(form) {
     const status = document.getElementById("save-status");
     const warnUl = document.getElementById("save-warnings");
-    form.querySelectorAll(".tex-pair > textarea[data-preview]").forEach((t) => {
+    form.querySelectorAll("textarea[data-preview]").forEach((t) => {
       if (!t.closest("fieldset.proof-edit")) wirePreview(t);
     });
     form.querySelectorAll("#proofs > fieldset.proof-edit").forEach(wireProof);
@@ -161,7 +411,9 @@
         dirty = true;
       });
     }
-    form.addEventListener("input", () => (dirty = true));
+    form.addEventListener("input", (e) => {
+      if (!e.target.closest(".remark-form")) dirty = true;
+    });
 
     let saving = false;
     const lock = (on) => {
@@ -201,7 +453,7 @@
       save();
     });
     document.addEventListener("keydown", (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && !e.target.closest?.(".remark-form, .remarks-panel")) {
         e.preventDefault();
         save();
       }
@@ -314,6 +566,8 @@
   }
 
   document.addEventListener("DOMContentLoaded", () => {
+    const panel = document.getElementById("ai-remarks");
+    if (panel) remarksPanel = wireRemarks(panel);
     const form = document.getElementById("edit-form");
     if (form) wireEditForm(form);
     const dashboard = document.querySelector(".edit-toc");

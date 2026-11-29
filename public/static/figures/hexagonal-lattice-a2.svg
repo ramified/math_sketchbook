@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 252" width="500" height="252" role="img" aria-labelledby="title">
+<title id="title">Hexagonal lattice with the fundamental parallelogram shaded and the excluded edges dashed</title>
+<style>
+  .cell { fill: #dceafd; }
+  .point { fill: #687481; }
+  .excluded { fill: none; stroke: #235692; stroke-width: 2; stroke-dasharray: 5 4; }
+  .vector { fill: none; stroke: #235692; stroke-width: 2.5; marker-end: url(#arrow); }
+  .arrow, .origin, .label { fill: #235692; }
+  .label { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 21px; }
+  .basis { font-style: italic; }
+  @media (prefers-color-scheme: dark) {
+    .cell { fill: #263b54; }
+    .point { fill: #9aa7b6; }
+    .excluded, .vector { stroke: #9ec7fd; }
+    .arrow, .origin, .label { fill: #9ec7fd; }
+  }
+</style>
+<defs><marker id="arrow" viewBox="0 0 10 8" markerWidth="10" markerHeight="8" refX="10" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path class="arrow" d="M0 0L10 4L0 8Z"/></marker></defs>
+<polygon class="cell" points="184.00,164.00 271.68,164.00 315.52,88.07 227.84,88.07"/>
+<polyline class="excluded" points="271.68,164.00 315.52,88.07 227.84,88.07"/>
+<g class="point">
+<circle cx="52.48" cy="239.93" r="3.4"/>
+<circle cx="140.16" cy="239.93" r="3.4"/>
+<circle cx="227.84" cy="239.93" r="3.4"/>
+<circle cx="315.52" cy="239.93" r="3.4"/>
+<circle cx="403.20" cy="239.93" r="3.4"/>
+<circle cx="96.32" cy="164.00" r="3.4"/>
+<circle cx="184.00" cy="164.00" r="3.4"/>
+<circle cx="271.68" cy="164.00" r="3.4"/>
+<circle cx="359.36" cy="164.00" r="3.4"/>
+<circle cx="447.04" cy="164.00" r="3.4"/>
+<circle cx="52.48" cy="88.07" r="3.4"/>
+<circle cx="140.16" cy="88.07" r="3.4"/>
+<circle cx="227.84" cy="88.07" r="3.4"/>
+<circle cx="315.52" cy="88.07" r="3.4"/>
+<circle cx="403.20" cy="88.07" r="3.4"/>
+<circle cx="96.32" cy="12.13" r="3.4"/>
+<circle cx="184.00" cy="12.13" r="3.4"/>
+<circle cx="271.68" cy="12.13" r="3.4"/>
+<circle cx="359.36" cy="12.13" r="3.4"/>
+<circle cx="447.04" cy="12.13" r="3.4"/>
+</g>
+<line class="vector" x1="184.00" y1="164.00" x2="271.68" y2="164.00"/>
+<line class="vector" x1="184.00" y1="164.00" x2="227.84" y2="88.07"/>
+<circle class="origin" cx="184.00" cy="164.00" r="4"/>
+<text class="label" x="175.00" y="186.00" text-anchor="end">0</text>
+<text class="label basis" x="227.84" y="188.00" text-anchor="middle">e₁</text>
+<text class="label basis" x="194.92" y="123.03" text-anchor="end">e₂</text>
+</svg>

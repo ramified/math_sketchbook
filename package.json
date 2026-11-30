@@ -13,7 +13,7 @@
     "setup": "npm run db:migrate:local && npm run db:seed:local",
     "db:migrate:remote": "wrangler d1 migrations apply grh-notes --remote",
     "db:seed:remote": "wrangler d1 execute grh-notes --remote --file seed/seed.sql",
-    "db:backup": "wrangler d1 export grh-notes --remote --output backup.sql",
+    "db:backup": "node scripts/backup-d1.mjs --remote --out backup-out",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/*.test.ts\""

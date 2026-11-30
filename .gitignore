@@ -3,4 +3,5 @@ node_modules/
 .dev.vars
 public/katex/
 backup*.sql
+backup-out/
 scratch-*.mjs

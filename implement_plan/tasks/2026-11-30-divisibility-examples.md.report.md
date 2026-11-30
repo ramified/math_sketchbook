@@ -1,0 +1,7 @@
+Reworked `Y22S` as **A parallelogram on grid paper**, with an SVG showing both tips shifted along the same direction. Added **Two vectors on grid paper** (`Y22V`) between `Y22E` and `Y22F` in §4.1. Its proof uses congruences modulo 2 and 3 for the lower bound and Hadamard’s inequality for the upper bound.
+
+**Files changed** — [SQL patch](C:/Users/bbh8149/xiaoxiang_zhou/structured/github/math_sketchbook/scripts/divisibility-examples-2026-11-30.sql), [checker](C:/Users/bbh8149/xiaoxiang_zhou/structured/github/math_sketchbook/scripts/check-divisibility-examples-2026-11-30.mjs), [SVG](C:/Users/bbh8149/xiaoxiang_zhou/structured/github/math_sketchbook/public/static/figures/grid-paper-parallelogram.svg), and [details report](C:/Users/bbh8149/xiaoxiang_zhou/structured/github/math_sketchbook/implement_plan/tasks/2026-11-30-divisibility-examples.details.md).
+
+**Tests** — The checker passed on the reconstructed post-remarks baseline. `npm test` passed all 52 tests. Chromium loaded the SVG and confirmed that all 17 displays fit the 680 px column.
+
+**Open issue** — The read-only export returned `fetch failed`, so live-baseline verification remains open. All patch applications ran in local scratch SQLite.

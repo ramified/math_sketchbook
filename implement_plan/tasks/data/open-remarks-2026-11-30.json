@@ -1,0 +1,87 @@
+[
+  {
+    "results": [
+      {
+        "id": 11,
+        "target_tag": "KC27",
+        "field": "general",
+        "proof_id": null,
+        "parked": 1,
+        "quote": "",
+        "msgs": "editor: This lemma has no motivation. I don't know why we have these inequalities, and why so many notations come up suddenly\n---\nai: Added a Motivation (MA26) right before KC27 explaining what the trace bounds are for and how KC28 uses them; KC27 now introduces its notation step by step (source maps and total dimension, then the weighted operators and Hilbert–Schmidt norm, then the two bounds).\n---\neditor: still hard to read, maybe I fix in the future"
+      },
+      {
+        "id": 38,
+        "target_tag": "V225",
+        "field": "statement",
+        "proof_id": null,
+        "parked": 0,
+        "quote": "the pair $(\\mathrm O(V),\\mathrm{SL}_2(\\R))$ acts in $\\operatorname{Sp}(V\\otimes_\\R\\R^2)$.",
+        "msgs": "editor: For this example you need to explain in detail why they are dual pairs via definition. Other examples should be singled out (this example splits into two, maybe three)\n---\nai: I split the example into three. V225, now placed directly after V224, checks the definition step by step for (O(V),SL_2(R)) in Sp(V⊗R^2): (a) the form B(v,v')det(x,x') is alternating and nondegenerate, (b) both groups preserve it, (c) their actions commute, (d) reflections show End_{O(V)}(V)=R, so the centralizer of O(V) is {1⊗A : det A=1}=SL_2(R), (e) the two shears show the centralizer of SL_2(R) is {T⊗1 : T in O(V)}, and (f) both actions are completely reducible. This works for every dimension and signature. The unitary pair (U(V),U(W)) is now its own example, D228, after V225. The unitary seesaw is its own example, D229, placed directly after UA25 and linked from it.\n---\neditor: Why don't you put the idea into the proof?"
+      },
+      {
+        "id": 39,
+        "target_tag": "KF26",
+        "field": "statement",
+        "proof_id": null,
+        "parked": 1,
+        "quote": "See \\ref{KF28} for the coefficient formula in rank two.",
+        "msgs": "editor: This sentence can now be removed\n---\nai: Removed the sentence 'See KF28 for the coefficient formula in rank two.' from KF26. The worked example V223 now follows KF26 directly."
+      },
+      {
+        "id": 40,
+        "target_tag": "C4W2",
+        "field": "statement",
+        "proof_id": null,
+        "parked": 0,
+        "quote": "threshold",
+        "msgs": "editor: Give a rigorous mathematical definition for this word, otherwise I think it is just a real number"
+      },
+      {
+        "id": 41,
+        "target_tag": "C4S2",
+        "field": "statement",
+        "proof_id": null,
+        "parked": 0,
+        "quote": "Assume the field-existence and chain-record inputs of \\cite[Hypotheses 17.11 and 18.10]{Adriazola}.",
+        "msgs": "editor: Nobody knows what field-existence and chain-record inputs are here."
+      },
+      {
+        "id": 42,
+        "target_tag": "8JUA",
+        "field": "statement",
+        "proof_id": null,
+        "parked": 0,
+        "quote": "\\Delta_u\\le E_{\\rm err}\n\\le x^{(e_D+e_L+3)\\varepsilon}\\mathcal B",
+        "msgs": "editor: This inequality is quite important, so I wonder if you can seperate this proposition to several smaller lemmas. You may need to explain what the E_{err} are, and the motivation how we get these error terms estimation"
+      },
+      {
+        "id": 43,
+        "target_tag": "8JU9",
+        "field": "statement",
+        "proof_id": null,
+        "parked": 0,
+        "quote": "\\begin{align*}\nS(t,\\upsilon,w)&=\\sum_{p\\ {\\rm prime},\\ i\\ge1}\\ \\sum_{g\\notin\\Phi}\n\\frac{2\\mathbf 1_{g-i\\vartheta_p\\in I_p}}{|I_p|}\\ln p\\,\n\\left(\\frac{\\upsilon}{p^i}-w^t(g)\\right)_+,\\\\\nM(\\upsilon,w)&=\\upsilon\\left(\\ln\\upsilon-1-\\gamma\n +\\frac{L'(1,\\xi_c^*)}{L(1,\\xi_c^*)}\n -\\frac1f\\sum_{\\alpha\\in\\Phi}\\ln w_\\alpha\\right).\n\\end{align*}",
+        "msgs": "editor: I actually wonder why we need to define weighted prime-power count. The equal-weight count is now clear to me, but weighted ones must facilitate the estimation. You don't explain why it helps for the estimation before giving the definition, that makes me quite confused"
+      }
+    ],
+    "success": true,
+    "meta": {
+      "served_by": "v3-prod",
+      "served_by_region": "EEUR",
+      "served_by_colo": "FRA",
+      "served_by_primary": true,
+      "timings": {
+        "sql_duration_ms": 1.1816
+      },
+      "duration": 1.1816,
+      "changes": 0,
+      "last_row_id": 0,
+      "changed_db": false,
+      "size_after": 9375744,
+      "rows_read": 60,
+      "rows_written": 0,
+      "total_attempts": 1
+    }
+  }
+]

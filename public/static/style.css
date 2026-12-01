@@ -78,6 +78,22 @@ pre { background: var(--code-bg); padding: 0.6rem; overflow-x: auto; border-radi
 .toc a:hover { text-decoration: underline; }
 .section-list { padding-left: 1.2rem; }
 
+/* editor dashboard: understanding selects, hidden until toggled, in one right-hand column */
+.edit-toc:not(.show-understanding) .mark-understanding { display: none; }
+.edit-toc .toc-section-head, .edit-toc .toc-results > li, .edit-toc .understanding-controls {
+  display: flex; align-items: baseline; gap: 0.5rem;
+}
+.edit-toc .row-main { flex: 1 1 auto; min-width: 0; }
+.edit-toc .understanding-controls { font-weight: 400; font-size: 0.85rem; color: var(--muted); }
+.edit-toc .understanding-counts { flex: 1 1 auto; }
+.edit-toc .mark-understanding { flex: none; width: 11rem; font-size: 0.85rem; }
+.edit-toc .understanding-status:empty { display: none; }
+.understanding-toggle { margin: 0.5rem 0; }
+.edit-toc .toc-results { padding-left: 0.9rem; }
+.edit-toc .u-dot { flex: none; width: 0.55rem; height: 0.55rem; border-radius: 50%; align-self: center; background: #b8b8b8; }
+.edit-toc .u-dot[data-level="clear"] { background: #3a9d5d; }
+.edit-toc .u-dot[data-level="partial"] { background: #e0a526; }
+
 /* results */
 .result { margin: 1.6rem 0; scroll-margin-top: 1rem; }
 :root:not(.show-drafts) .draft-hidden { display: none; }

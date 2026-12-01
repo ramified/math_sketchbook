@@ -99,16 +99,15 @@ test("section folds and contents hide drafts without changing result numbers", a
   assert.doesNotMatch(page, /unclear|partial|clear/);
 
   const home = homePage(on);
-  assert.match(home, /<li><a href="\/tag\/SEC1#8JT1"><span class="result-label">Lemma 1\.1\.1<\/span>/);
-  assert.match(home, /<li class="draft-hidden"><a href="\/tag\/SEC1#8JT2"><span class="result-label">Lemma 1\.1\.2<\/span>/);
-  assert.match(home, /<li><a href="\/tag\/SEC1#8JT3"><span class="result-label">Lemma 1\.1\.3<\/span>/);
+  assert.match(home, /<li class="toc-section"><a href="\/tag\/SEC1">/);
+  assert.doesNotMatch(home, /toc-results|SEC1#/);
 
   for (const setting of [undefined, "0", "true"]) {
     const off = { ...context(setting), book };
     const page = await sectionPage(off, section, results, new Map());
     assert.doesNotMatch(page + homePage(off), /draft-result|draft-hidden|draft-marker|intro-fold|fold-controls|Show drafts/);
     assert.match(page, /<article class="result type-lemma" id="8JT2" data-tag="8JT2">\s*<header/);
-    assert.match(homePage(off), /<li><a href="\/tag\/SEC1#8JT2">/);
+    assert.match(homePage(off), /<li class="toc-section"><a href="\/tag\/SEC1">/);
   }
 });
 

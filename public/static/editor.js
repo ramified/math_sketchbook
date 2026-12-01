@@ -710,6 +710,12 @@
   }
 
   function wireUnderstanding(nav) {
+    const toggle = document.querySelector(".understanding-toggle");
+    toggle?.addEventListener("click", () => {
+      const shown = nav.classList.toggle("show-understanding");
+      toggle.setAttribute("aria-pressed", String(shown));
+      toggle.textContent = shown ? "Done" : "Change understanding";
+    });
     nav.addEventListener("change", async (event) => {
       const select = event.target;
       if (!select.matches("select.mark-understanding") || !select.value) return;
@@ -733,6 +739,11 @@
         for (const field of results) {
           field.value = level;
           field.dataset.saved = level;
+          const dot = field.closest("li")?.querySelector(".u-dot");
+          if (dot) {
+            dot.dataset.level = level;
+            dot.title = field.querySelector(`option[value="${level}"]`)?.text ?? "";
+          }
         }
         if (container) select.value = "";
         const counts = { clear: 0, partial: 0, unclear: 0 };

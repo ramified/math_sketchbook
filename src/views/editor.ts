@@ -160,7 +160,7 @@ ${remarkTemplates()}
 
 function markAll(tag: string, kind: "chapter" | "section"): SafeHtml {
   return html`<select class="mark-understanding" data-container="${tag}" data-kind="${kind}" aria-label="Mark all results in this ${kind}">
-    <option value="">Mark all results in this ${kind}…</option>${options(understandingOptions, undefined)}
+    <option value="">Mark all…</option>${options(understandingOptions, undefined)}
   </select>`;
 }
 
@@ -180,10 +180,10 @@ export function dashboardPage(ctx: Ctx, user: User): string {
     <span class="understanding-status" role="status"></span>
   </div>
   <ol>${sections.map(
-    (s) => html`<li class="toc-section"><span class="num">${s.number}</span> ${raw(titleHtml(ctx, s.title))} <a class="edit-link" href="/edit/section/${s.tag}">edit</a> ${readSectionLink(s.tag)}
-    ${markAll(s.tag, "section")}
+    (s) => html`<li class="toc-section"><div class="toc-section-head"><span class="row-main"><span class="num">${s.number}</span> ${raw(titleHtml(ctx, s.title))} <a class="edit-link" href="/edit/section/${s.tag}">edit</a> ${readSectionLink(s.tag)}</span>
+    ${markAll(s.tag, "section")}</div>
     <ul class="toc-results">${(ctx.book.resultsOf.get(s.id) ?? []).map(
-      (r) => html`<li><a href="/edit/result/${r.tag}">${r.label}${r.title ? html` (${raw(titleHtml(ctx, r.title))})` : ""}</a> <code>${r.tag}</code>${r.hidden ? html` <em>(hidden)</em>` : ""}${r.listed ? "" : html` <em>(unlisted)</em>`}
+      (r) => html`<li><span class="u-dot" data-level="${r.understanding ?? "unclear"}" title="${UNDERSTANDING_LABELS[r.understanding ?? "unclear"]}"></span><span class="row-main"><a href="/edit/result/${r.tag}">${r.label}${r.title ? html` (${raw(titleHtml(ctx, r.title))})` : ""}</a> <code>${r.tag}</code>${r.hidden ? html` <em>(hidden)</em>` : ""}${r.listed ? "" : html` <em>(unlisted)</em>`}</span>
         <select class="mark-understanding" data-result="${r.tag}" data-saved="${r.understanding ?? "unclear"}" aria-label="Understanding for ${r.label} (${r.tag})">${options(understandingOptions, r.understanding ?? "unclear")}</select></li>`,
     )}</ul>
     <form class="inline-form" data-create="/api/edit/new-result">
@@ -201,7 +201,8 @@ export function dashboardPage(ctx: Ctx, user: User): string {
 <form method="post" action="/logout" class="inline-form"><button type="submit">Log out</button></form>
 <p><a href="/edit/settings">Book settings</a></p>
 ${ctx.macroError ? html`<p class="warning">Macro file error: ${ctx.macroError}</p>` : ""}
-<nav class="toc edit-toc"><ol>${chapters}</ol></nav>
+<button type="button" class="understanding-toggle" aria-controls="edit-toc" aria-pressed="false">Change understanding</button>
+<nav class="toc edit-toc" id="edit-toc"><ol>${chapters}</ol></nav>
 <form class="inline-form" data-create="/api/edit/new-section">
   <input type="hidden" name="kind" value="chapter">
   <input name="title" placeholder="New chapter title" aria-label="New chapter title"> <button type="submit">+ New chapter</button>

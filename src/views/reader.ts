@@ -62,20 +62,14 @@ export async function resultBlock(
 }
 
 export function homePage(ctx: Ctx): string {
-  const fold = ctx.settings.fold_drafts === "1";
   const toc = ctx.book.chapters.map(
     (ch) => html`<li class="toc-chapter">
   <a href="/tag/${ch.tag}"><span class="num">${ch.number}</span> ${raw(titleHtml(ctx, ch.title))}</a>
   <ol>${(ctx.book.sectionsOf.get(ch.id) ?? []).map(
-    (s) => html`<li class="toc-section"><a href="/tag/${s.tag}"><span class="num">${s.number}</span> ${raw(titleHtml(ctx, s.title))}</a>
-      <ul class="toc-results">${(ctx.book.resultsOf.get(s.id) ?? []).map(
-        (r) => html`<li${fold && r.understanding === "unclear" ? html` class="draft-hidden"` : ""}><a href="/tag/${s.tag}#${r.tag}">${entryHeading(ctx, r)}</a></li>`,
-      )}</ul></li>`,
+    (s) => html`<li class="toc-section"><a href="/tag/${s.tag}"><span class="num">${s.number}</span> ${raw(titleHtml(ctx, s.title))}</a></li>`,
   )}</ol></li>`,
   );
-  return page(ctx, "", html`<h1>${ctx.settings.book_title ?? "Notes"}</h1>
-<p class="lede">Click any reference (like “Lemma 1.1.2”) to expand it in place. Click it again, or press ×, to collapse it. Hover over a result, a displayed formula or a figure and press the pin to keep it in the pinboard beside the text.</p>
-<nav class="toc" aria-label="Table of contents"><ol>${toc}</ol></nav>`);
+  return page(ctx, "", html`<h1>${ctx.settings.book_title ?? "Notes"}</h1><nav class="toc" aria-label="Table of contents"><ol>${toc}</ol></nav>`);
 }
 
 function breadcrumb(ctx: Ctx, e: Entry): SafeHtml {

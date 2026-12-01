@@ -42,3 +42,46 @@ Every new task spec must require following this file.
 - Keep the target before the observed quantity in comparisons: $|\lambda_C-\mu_C|$, listing $(\lambda_C)_C$ before $(\mu_C)_C$.
 - Prefer a general lemma with a parameter over one with a hard-coded constant: state the coset-average lemma for any real $k\ge0$ and apply it "with $k=3$" where needed.
 - Split a definition that bundles objects with different roles into separate definitions (e.g. residue groups `8JVC`, quadratic coordinates `8JVP`, prime-power data `8JVQ`).
+
+## Lessons from the editor's remarks (distilled 2026-12-01 from remarks #1–#52)
+
+The nightly remark run appends to this section. Last distilled through editor message id 113 (`ai_remark_messages.id`, GRH book). Each bullet is a recurring complaint turned into a rule; the remark
+numbers are evidence, not required reading.
+
+- **Display the formula, do not describe it.** When a statement or definition specifies a quantity, write it as a
+  displayed equation with every symbol defined, not as a sentence like "the sum over classes weighted by the inverse
+  order of the automorphism group". Prose is for what the formula means, after it. (#25, editor 2026-12-01)
+- **Every term a bachelor student may not know gets an unlisted (hidden) definition linked from the term**, at its
+  first use in a statement: Schwartz space, metaplectic group, automorphic form, genus, dual pair, real cutoff and so
+  on. Never use private jargon such as "field-existence input", "chain-record input" or "archimedean parameter"
+  without a definition. A hidden definition also lets the statement get shorter. (#13, #15, #19, #23, #26, #28,
+  #33, #34, #36, #37, #40, #41, #49)
+- **Motivation starts from what the reader already knows at that point of the book.** No forward references to later
+  chapters or outside papers in a Motivation result. Before defining an auxiliary object (a weighted count, a gain),
+  say in plain words what problem it solves in the estimate; the reader should know why it exists before reading
+  it. (#42, #43, #46, #47)
+- **Do not prove the trivial, do not compute the stupid.** Omit proofs of routine linear algebra and of evident
+  inequalities or continuity. In a toy example that illustrates an idea, the content is the analogy; drop the
+  calculation that only verifies it. (#1, #2, #44)
+- **Delete what does not earn its place**: empty lemmas, remarks that confuse more than they clarify, auxiliary
+  objects (such as a curve) that are never used later. Ask whether each object appears again. (#18, #45, #52)
+- **Choose the simplest example**: $2\mathbb Z\subset\mathbb Z$ rather than a rank-two lattice, $\mathbb Z[\zeta_3]$
+  rather than a messier ring. (#6, #7)
+- **Key concepts and theorems come with non-examples**: an object that fails the definition (a non-saturated
+  sublattice), and an example showing the converse or a weakened hypothesis fails. Give these their own listed
+  Example result. When a characterization is suspected (saturated $\iff$ torsion-free quotient), state it as a
+  remark or give a counterexample. (#5, #6, #8, #9)
+- **Worked numbers in full**: when a formula is illustrated numerically, compute every term for one well-chosen
+  case in the text and give the remaining cases in a table. A table of the first few terms plus a growth plot helps
+  for sequences. (#22, #32, #48)
+- **Draw it when a picture is cheap**: lattices, number lines of filtrations, theta coefficients as points on
+  circles, growth of coefficients. Put objects to be compared in one coordinate system at the same scale, centre the
+  origin, and place larger objects higher in a filtration picture. (#10, #20, #24, #48)
+- **Give abstract objects a concrete model**: e.g. state $M(\mathcal G)\cong\mathbb C^{|\mathcal G|}$ as vector
+  spaces instead of describing pointwise operations; say which space ($V$ or $V_\sigma$) an object lives in. (#12, #31)
+- **Keep an order once chosen**: if generators or variables were listed as $w,n,m$, keep that order everywhere. (#29)
+- **No unexplained numbers in a black box**: state the hypothesis in its natural generality (a fixed $a>0$ with
+  $Y^{1-a}\le x\le Y^{1+a}$) rather than with magic constants. Flag a technical bound as technical in its first
+  sentence so the reader can skip it. (#16, #51)
+- **Put the idea in the proof, not in the statement.** A statement contains the claim only; the idea paragraph opens
+  the proof. (#38)

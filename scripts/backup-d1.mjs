@@ -28,16 +28,17 @@ function npxCommand() {
   return [process.execPath, join(dirname(shim), "node_modules", "npm", "bin", "npx-cli.js")];
 }
 
-function backup({ local, out, "persist-to": persistTo }) {
+function backup({ local, out, db = "grh-notes", env, "persist-to": persistTo }) {
   const outputDir = resolve(out);
   const dataPath = join(outputDir, "data.sql");
   const persistence = persistTo && resolve(persistTo);
   const mode = local ? "--local" : "--remote";
+  const envArgs = env === undefined ? [] : ["--env", env];
   const [npx, ...prefix] = npxCommand();
   mkdirSync(outputDir, { recursive: true });
 
   function wrangler(operation, args) {
-    const result = spawnSync(npx, [...prefix, "--no-install", "wrangler", "d1", operation, "grh-notes", mode, ...args], {
+    const result = spawnSync(npx, [...prefix, "--no-install", "wrangler", "d1", operation, db, mode, ...envArgs, ...args], {
       cwd: ROOT,
       encoding: "utf8",
       windowsHide: true,
@@ -108,6 +109,8 @@ try {
   const { values } = parseArgs({ options: {
     local: { type: "boolean" },
     remote: { type: "boolean" },
+    db: { type: "string" },
+    env: { type: "string" },
     out: { type: "string" },
     "persist-to": { type: "string" },
     "check-only": { type: "string" },
@@ -119,7 +122,7 @@ try {
     (values["persist-to"] === undefined || (values.local && values["persist-to"])) && values["check-only"] === undefined) {
     backup(values);
   } else {
-    throw new Error("Usage: node scripts/backup-d1.mjs (--local | --remote) --out <dir> [--persist-to <path>]\n       node scripts/backup-d1.mjs --check-only <file>");
+    throw new Error("Usage: node scripts/backup-d1.mjs (--local | --remote) --out <dir> [--db <name>] [--env <name>] [--persist-to <path>]\n       node scripts/backup-d1.mjs --check-only <file>\nDatabase defaults to grh-notes.");
   }
 } catch (error) {
   console.error(error.message);

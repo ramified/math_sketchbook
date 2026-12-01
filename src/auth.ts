@@ -34,6 +34,10 @@ function editorUser(env: Env): User {
   return { email: env.EDITOR_NAME || "admin", role: "admin" };
 }
 
+function sessionCookieName(env: Env): string {
+  return env.SESSION_NAME === undefined ? SESSION_COOKIE : `${env.SESSION_NAME}_session`;
+}
+
 export type AuthResult = { ok: true; user: User } | { ok: false; status: 401 | 403 | 500; message: string };
 
 export async function authenticate(req: Request, env: Env, now = Date.now()): Promise<AuthResult> {
@@ -43,8 +47,8 @@ export async function authenticate(req: Request, env: Env, now = Date.now()): Pr
   }
   const password = configuredPassword(env);
   if (!password) return { ok: false, status: 500, message: NOT_CONFIGURED };
-  const cookie = readCookie(req, SESSION_COOKIE);
-  if (!cookie || !(await verifySession(password, cookie, now))) return { ok: false, status: 401, message: "Not logged in." };
+  const cookie = readCookie(req, sessionCookieName(env));
+  if (!cookie || !(await verifySession(env, password, cookie, now))) return { ok: false, status: 401, message: "Not logged in." };
   return { ok: true, user: editorUser(env) };
 }
 
@@ -63,30 +67,30 @@ export async function createSession(env: Env, now = Date.now()): Promise<string>
   const password = configuredPassword(env);
   if (!password) throw new Error("Editor login is not configured.");
   const expires = Math.floor(now / 1000) + SESSION_SECONDS;
-  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(password), enc.encode(payload(expires))));
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(password), enc.encode(payload(env, expires))));
   return `${expires}.${base64url(sig)}`;
 }
 
-export function sessionCookieHeader(value: string): string {
-  return `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_SECONDS}`;
+export function sessionCookieHeader(env: Env, value: string): string {
+  return `${sessionCookieName(env)}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_SECONDS}`;
 }
 
-export function clearSessionCookieHeader(): string {
-  return `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
+export function clearSessionCookieHeader(env: Env): string {
+  return `${sessionCookieName(env)}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 }
 
-async function verifySession(password: string, value: string, now: number): Promise<boolean> {
+async function verifySession(env: Env, password: string, value: string, now: number): Promise<boolean> {
   const m = /^(\d{1,12})\.([A-Za-z0-9_-]{43})$/.exec(value);
   if (!m) return false;
   const expires = Number(m[1]);
   if (expires * 1000 <= now) return false;
   const sig = fromBase64url(m[2]);
   if (!sig) return false;
-  return crypto.subtle.verify("HMAC", await hmacKey(password), sig, enc.encode(payload(expires)));
+  return crypto.subtle.verify("HMAC", await hmacKey(password), sig, enc.encode(payload(env, expires)));
 }
 
-function payload(expires: number): string {
-  return `grh-notes session v1|${expires}`;
+function payload(env: Env, expires: number): string {
+  return `${env.SESSION_NAME ?? "grh-notes"} session v1|${expires}`;
 }
 
 function hmacKey(password: string): Promise<CryptoKey> {

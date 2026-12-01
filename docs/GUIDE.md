@@ -72,6 +72,33 @@ cached in the database. Saving one result re-renders only that result. If the bo
 "re-render everything" (Settings page) starts failing, the $5/month Workers Paid plan raises the limit to
 30 s.
 
+### Small problems (private book)
+
+Keep work files, SQL scripts, backups, and check scripts for Small problems under `private/small-problems/`.
+Git ignores that directory because the repository is public.
+
+Run `npm run setup:problems` once to load the local placeholder, then use `npm run dev:problems` to preview it.
+For the one-time remote setup, create the database and paste its ID into `database_id` under
+`[[env.problems.d1_databases]]` in `wrangler.toml`.
+
+```powershell
+npx wrangler d1 create small-problems
+```
+
+Apply the migrations, set the editor password, and deploy.
+
+```powershell
+npm run db:migrate:remote:problems
+npx wrangler secret put EDITOR_PASSWORD --env problems
+npm run deploy:problems
+```
+
+Back up the book to the ignored directory.
+
+```powershell
+node scripts/backup-d1.mjs --remote --db small-problems --env problems --out private/small-problems/backups
+```
+
 ## 3. Writing content
 
 ### Add a new result

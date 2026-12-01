@@ -5,3 +5,4 @@ public/katex/
 backup*.sql
 backup-out/
 scratch-*.mjs
+private/

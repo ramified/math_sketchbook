@@ -17,3 +17,18 @@ migrations_dir = "migrations"
 ENVIRONMENT = "production"
 EDITOR_NAME = "admin"     # author name shown in the edit history
 # The editor password is a secret, not set here: npx wrangler secret put EDITOR_PASSWORD
+
+[env.problems]
+name = "small-problems"
+
+[[env.problems.d1_databases]]
+binding = "DB"
+database_name = "small-problems"
+database_id = "1e236de4-9a18-4ee6-adc7-4816f24115b2"
+migrations_dir = "migrations"
+
+[env.problems.vars]
+ENVIRONMENT = "production"
+EDITOR_NAME = "admin"
+PRIVATE_READ = "true"
+SESSION_NAME = "small_problems"

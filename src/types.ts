@@ -2,6 +2,8 @@ export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
   ENVIRONMENT: string; // "production" unless overridden by `npm run dev`
+  PRIVATE_READ?: string; // "true": every page needs login (Small problems)
+  SESSION_NAME?: string;
   DEV_EDITOR_EMAIL?: string; // local development only
   EDITOR_PASSWORD?: string; // secret: `npx wrangler secret put EDITOR_PASSWORD` (at least 16 characters)
   EDITOR_NAME?: string; // name recorded as the author in the history (default "admin")

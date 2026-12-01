@@ -19,6 +19,23 @@ const app = new Hono<AppEnv>();
 const htmlHeaders = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" };
 const privateHtmlHeaders = { ...htmlHeaders, "Cache-Control": "private, no-store" };
 
+app.use("*", async (c, next) => {
+  if (c.env?.PRIVATE_READ !== "true") return next();
+  c.header("X-Robots-Tag", "noindex");
+
+  const { method, path } = c.req;
+  if ((path === "/login" && (method === "GET" || method === "POST")) || (path === "/logout" && method === "POST")) {
+    return next();
+  }
+  if ((await authenticate(c.req.raw, c.env)).ok) return next();
+  if (path === "/api" || path.startsWith("/api/")) return c.json({ error: "Not logged in." }, 401);
+  if (method === "GET") {
+    const url = new URL(c.req.url);
+    return c.redirect(`/login?next=${encodeURIComponent(url.pathname + url.search)}`, 303);
+  }
+  return c.text("Not logged in.", 401);
+});
+
 // ------------------------------------------------------------------------------------------- public pages
 
 app.get("/", async (c) => {
@@ -147,13 +164,13 @@ app.post("/login", async (c) => {
     await new Promise((r) => setTimeout(r, 1000)); // slow down guessing
     return c.body(editor.loginPage(ctx, next, "Wrong password."), 401, htmlHeaders);
   }
-  c.header("Set-Cookie", sessionCookieHeader(await createSession(c.env)));
+  c.header("Set-Cookie", sessionCookieHeader(c.env, await createSession(c.env)));
   return c.redirect(next, 303);
 });
 
 app.post("/logout", async (c) => {
   if (!sameOrigin(c)) return c.text("Cross-site request refused.", 403);
-  c.header("Set-Cookie", clearSessionCookieHeader());
+  c.header("Set-Cookie", clearSessionCookieHeader(c.env));
   return c.redirect("/", 303);
 });
 

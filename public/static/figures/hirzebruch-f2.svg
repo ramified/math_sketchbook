@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 440" width="680" height="440" role="img" aria-labelledby="title desc">
+  <title id="title">Divisor classes on the Hirzebruch surface F2</title>
+  <desc id="desc">Lattice points x h + y f. The nef cone is the first quadrant, spanned by h and f. The effective cone is spanned by f and b, where b is at (1,-2). The canonical class is at (-2,0).</desc>
+  <defs><pattern id="hatch" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="stripe" width="5" height="14"/></pattern></defs>
+  <style>
+    .bg { fill: #f7faff; } .nef { fill: #f3d95b; opacity: .65; } .stripe { fill: #2f8f5b; opacity: .35; }
+    .box { fill: none; stroke: #34465a; } .axis { stroke: #34465a; stroke-width: 1.4; fill: none; }
+    .guide { stroke: #66788f; stroke-width: 1.4; stroke-dasharray: 5 4; fill: none; }
+    .dot { fill: #34465a; } .vec { stroke: #174a86; stroke-width: 3; } .tip { fill: #174a86; }
+    text { font-family: "Cambria Math", Cambria, Georgia, serif; font-size: 21px; fill: #14253a; } .m { font-style: italic; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #192331; } .nef { fill: #a88f25; } .stripe { fill: #6fd69d; }
+      .box, .axis { stroke: #c7d4e5; } .guide { stroke: #9fb0c6; } .dot { fill: #c7d4e5; }
+      .vec { stroke: #a5cdff; } .tip { fill: #a5cdff; } text { fill: #e0ebf8; }
+    }
+  </style>
+  <rect class="bg" width="680" height="440" rx="10"/>
+  <path class="nef" d="M190 210L190 35L470 35L470 210Z"/>
+  <path fill="url(#hatch)" d="M190 210L190 35L470 35L470 430L300 430Z"/>
+  <path class="axis" d="M15 210L470 210M190 430L190 35"/>
+  <path class="guide" d="M90 430L90 35"/>
+  <circle class="dot" cx="40" cy="410" r="3"/><circle class="dot" cx="40" cy="360" r="3"/><circle class="dot" cx="40" cy="310" r="3"/><circle class="dot" cx="40" cy="260" r="3"/><circle class="dot" cx="40" cy="210" r="3"/><circle class="dot" cx="40" cy="160" r="3"/><circle class="dot" cx="40" cy="110" r="3"/><circle class="dot" cx="40" cy="60" r="3"/><circle class="dot" cx="90" cy="410" r="3"/><circle class="dot" cx="90" cy="360" r="3"/><circle class="dot" cx="90" cy="310" r="3"/><circle class="dot" cx="90" cy="260" r="3"/><circle class="dot" cx="90" cy="210" r="3"/><circle class="dot" cx="90" cy="160" r="3"/><circle class="dot" cx="90" cy="110" r="3"/><circle class="dot" cx="90" cy="60" r="3"/><circle class="dot" cx="140" cy="410" r="3"/><circle class="dot" cx="140" cy="360" r="3"/><circle class="dot" cx="140" cy="310" r="3"/><circle class="dot" cx="140" cy="260" r="3"/><circle class="dot" cx="140" cy="210" r="3"/><circle class="dot" cx="140" cy="160" r="3"/><circle class="dot" cx="140" cy="110" r="3"/><circle class="dot" cx="140" cy="60" r="3"/><circle class="dot" cx="190" cy="410" r="3"/><circle class="dot" cx="190" cy="360" r="3"/><circle class="dot" cx="190" cy="310" r="3"/><circle class="dot" cx="190" cy="260" r="3"/><circle class="dot" cx="190" cy="210" r="3"/><circle class="dot" cx="190" cy="160" r="3"/><circle class="dot" cx="190" cy="110" r="3"/><circle class="dot" cx="190" cy="60" r="3"/><circle class="dot" cx="240" cy="410" r="3"/><circle class="dot" cx="240" cy="360" r="3"/><circle class="dot" cx="240" cy="310" r="3"/><circle class="dot" cx="240" cy="260" r="3"/><circle class="dot" cx="240" cy="210" r="3"/><circle class="dot" cx="240" cy="160" r="3"/><circle class="dot" cx="240" cy="110" r="3"/><circle class="dot" cx="240" cy="60" r="3"/><circle class="dot" cx="290" cy="410" r="3"/><circle class="dot" cx="290" cy="360" r="3"/><circle class="dot" cx="290" cy="310" r="3"/><circle class="dot" cx="290" cy="260" r="3"/><circle class="dot" cx="290" cy="210" r="3"/><circle class="dot" cx="290" cy="160" r="3"/><circle class="dot" cx="290" cy="110" r="3"/><circle class="dot" cx="290" cy="60" r="3"/><circle class="dot" cx="340" cy="410" r="3"/><circle class="dot" cx="340" cy="360" r="3"/><circle class="dot" cx="340" cy="310" r="3"/><circle class="dot" cx="340" cy="260" r="3"/><circle class="dot" cx="340" cy="210" r="3"/><circle class="dot" cx="340" cy="160" r="3"/><circle class="dot" cx="340" cy="110" r="3"/><circle class="dot" cx="340" cy="60" r="3"/><circle class="dot" cx="390" cy="410" r="3"/><circle class="dot" cx="390" cy="360" r="3"/><circle class="dot" cx="390" cy="310" r="3"/><circle class="dot" cx="390" cy="260" r="3"/><circle class="dot" cx="390" cy="210" r="3"/><circle class="dot" cx="390" cy="160" r="3"/><circle class="dot" cx="390" cy="110" r="3"/><circle class="dot" cx="390" cy="60" r="3"/><circle class="dot" cx="440" cy="410" r="3"/><circle class="dot" cx="440" cy="360" r="3"/><circle class="dot" cx="440" cy="310" r="3"/><circle class="dot" cx="440" cy="260" r="3"/><circle class="dot" cx="440" cy="210" r="3"/><circle class="dot" cx="440" cy="160" r="3"/><circle class="dot" cx="440" cy="110" r="3"/><circle class="dot" cx="440" cy="60" r="3"/>
+  <path class="vec" d="M190 210L231.0 210.0"/><path class="tip" d="M240 210L228.0 215.0L228.0 205.0Z"/><path class="vec" d="M190 210L190.0 169.0"/><path class="tip" d="M190 160L195.0 172.0L185.0 172.0Z"/><path class="vec" d="M190 210L236.0 302.0"/><path class="tip" d="M240 310L230.2 301.5L239.1 297.0Z"/><path class="vec" d="M190 210L99.0 210.0"/><path class="tip" d="M90 210L102.0 205.0L102.0 215.0Z"/>
+  <text class="m" x="244" y="235">h</text>
+  <text class="m" x="170" y="166">f</text>
+  <text class="m" x="254" y="316">b</text>
+  <text class="m" x="66" y="235">K</text>
+  <rect class="nef" x="500" y="60" width="44" height="24"/><rect class="box" x="500" y="60" width="44" height="24"/><text x="556" y="79">nef cone</text>
+  <rect fill="url(#hatch)" x="500" y="104" width="44" height="24"/><rect class="box" x="500" y="104" width="44" height="24"/><text x="556" y="123">effective</text><text x="556" y="147">cone</text>
+  <text x="500" y="200">point (<tspan class="m">x</tspan>, <tspan class="m">y</tspan>):</text><text x="500" y="226"><tspan class="m">x h</tspan> + <tspan class="m">y f</tspan></text>
+</svg>

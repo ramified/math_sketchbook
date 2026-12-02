@@ -10,6 +10,7 @@
 
 import { getParser } from "@unified-latex/unified-latex-util-parse";
 import katex from "katex";
+import { renderTikzcd } from "./tikzcd.ts";
 
 export const REF_OPEN = "";
 export const REF_CLOSE = "";
@@ -54,7 +55,8 @@ const MATH_ENVS = new Set([
   "equation", "equation*", "align", "align*", "gather", "gather*", "multline", "multline*",
   "alignat", "alignat*", "flalign", "flalign*", "CD", "eqnarray", "eqnarray*", "displaymath", "math",
 ]);
-const DIAGRAM_ENVS = new Set(["tikzcd", "tikzpicture", "xy"]);
+const DIAGRAM_ENVS = new Set(["tikzpicture", "xy"]);
+const TIKZCD_WRAPPERS = new Set(["displaymath", "equation", "equation*"]);
 
 const SIMPLE_TEXT_MACROS: Record<string, string> = {
   S: "§", P: "¶", ldots: "…", dots: "…", textellipsis: "…",
@@ -117,6 +119,46 @@ function envName(n: Node): string {
   if (typeof n.env === "string") return n.env;
   if (n.env && typeof n.env === "object") return String((n.env as Node).content ?? "");
   return "";
+}
+
+function isTikzcdStart(n: Node | undefined, next: Node | undefined): boolean {
+  // An unmatched \begin is parsed as a macro followed by a group.
+  return n?.type === "macro" && n.content === "begin" &&
+    next?.type === "group" && plainText(next.content as Node[]) === "tikzcd";
+}
+
+function containsTikzcd(nodes: Node[]): boolean {
+  return nodes.some((n, i) => envName(n) === "tikzcd" || isTikzcdStart(n, nodes[i + 1]) ||
+    (Array.isArray(n.content) && containsTikzcd(n.content)) ||
+    n.args?.some(arg => containsTikzcd(arg.content)));
+}
+
+function isDiagramSpace(n: Node): boolean {
+  return n.type === "comment" || n.type === "whitespace";
+}
+
+function diagramPunctuation(n: Node): string {
+  if (n.type !== "string") return "";
+  const text = n.content as string;
+  return MATH_TRAIL_RE.exec(text)?.[0] === text ? text : "";
+}
+
+type TikzcdDisplay = { diagram: Node; punctuation: string } | { problem: string };
+
+function tikzcdDisplay(n: Node): TikzcdDisplay | undefined {
+  const env = envName(n);
+  if (env === "tikzcd") return { diagram: n, punctuation: "" };
+  if (n.type !== "displaymath" && n.type !== "mathenv" && !MATH_ENVS.has(env)) return;
+  if (!Array.isArray(n.content) || !containsTikzcd(n.content)) return;
+  const [first, ...rest] = n.content.filter(node => !isDiagramSpace(node) && node.type !== "parbreak");
+  if (isTikzcdStart(first, rest[0])) return { problem: "Missing \\end{tikzcd}" };
+  if (n.type !== "displaymath" && !TIKZCD_WRAPPERS.has(env)) {
+    return { problem: `Unsupported tikzcd wrapper ${env}` };
+  }
+  if (!first || envName(first) !== "tikzcd" || !rest.every(diagramPunctuation)) {
+    return { problem: "Other math beside tikzcd is unsupported" };
+  }
+  return { diagram: first, punctuation: rest.map(diagramPunctuation).join("") };
 }
 
 /** Keep notes out of public output even when malformed TeX falls back to displaying source. */
@@ -198,8 +240,29 @@ class Renderer {
     return holdLastBase(this.math(inner, false, n));
   }
 
+  diagramSource(n: Node, source: string, warning: string): Seg {
+    this.warn(n, warning);
+    return { kind: "block", html: `<pre class="tex-diagram">${escapeHtml(source)}</pre>` };
+  }
+
+  diagram(n: Node, display: TikzcdDisplay, trailing: string): Seg {
+    if ("problem" in display) {
+      return this.diagramSource(n, this.slice(n) + trailing, `${display.problem}: ${this.slice(n)}`);
+    }
+    const source = this.slice(display.diagram);
+    const rendered = renderTikzcd(source, tex => this.math(tex, false, display.diagram));
+    if (rendered.unsupported.length) {
+      return this.diagramSource(display.diagram, this.slice(n) + trailing,
+        `Unsupported tikzcd syntax: ${rendered.unsupported.join("; ")}`);
+    }
+    const punctuation = escapeHtml(display.punctuation + trailing);
+    return { kind: "block", html: `<div class="math-display"><div class="tikzcd-line">${rendered.html}` +
+      `${punctuation}</div><details class="tikzcd-source" open><summary>Diagram source</summary>` +
+      `<pre>${escapeHtml(source)}</pre></details></div>` };
+  }
+
   /** Turn a node list into segments: inline html, block html, and paragraph breaks. */
-  segs(nodes: Node[] | undefined): Seg[] {
+  segs(nodes: Node[] = []): Seg[] {
     const out: Seg[] = [];
     let text = "";
     // Inline math waits for the text right after it, so it can be glued to the punctuation on both sides.
@@ -216,7 +279,28 @@ class Renderer {
       if (text) out.push({ kind: "inline", html: typography(text) });
       text = "";
     };
-    for (const n of nodes ?? []) {
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      if (isTikzcdStart(n, nodes[i + 1])) {
+        flush();
+        const source = this.src.slice(n.position?.start.offset, nodes.at(-1)?.position?.end.offset);
+        out.push(this.diagramSource(n, source, `Missing \\end{tikzcd}: ${source}`));
+        break;
+      }
+      const diagram = tikzcdDisplay(n);
+      if (diagram) {
+        flush();
+        let trailing = "";
+        for (let j = i + 1; j < nodes.length; j++) {
+          if (isDiagramSpace(nodes[j])) continue;
+          const punctuation = diagramPunctuation(nodes[j]);
+          if (!punctuation) break;
+          trailing += punctuation;
+          i = j;
+        }
+        out.push(this.diagram(n, diagram, trailing));
+        continue;
+      }
       switch (n.type) {
         case "string":
           text += n.content as string;

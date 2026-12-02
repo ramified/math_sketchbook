@@ -51,6 +51,90 @@ test("display math and environments", () => {
   assert.equal((r.html.match(/math-display/g) ?? []).length, 3);
 });
 
+const diagram = String.raw`\begin{tikzcd} A \ar[r, "f"] & B \end{tikzcd}`;
+
+test("bare tikzcd includes an accessible diagram and leaves its punctuation beside it", () => {
+  const r = renderTex(diagram + ", then continue.", macros);
+  assert.deepEqual(r.warnings, []);
+  assert.match(r.html, /<div class="math-display"><div class="tikzcd-line">/);
+  assert.match(r.html, /class="tikzcd" role="img" aria-label="Commutative diagram: \\begin\{tikzcd\}/);
+  assert.match(r.html, /<\/div>,<\/div><details class="tikzcd-source" open><summary>Diagram source<\/summary>/);
+  assert.match(r.html, /<p>then continue\.<\/p>/);
+});
+
+test("tikzcd works in each supported display wrapper", () => {
+  for (const [open, close] of [
+    [String.raw`\[`, String.raw`\]`], ["$$", "$$"],
+    ...["displaymath", "equation", "equation*"].map(env => [`\\begin{${env}}`, `\\end{${env}}`]),
+  ]) {
+    const r = renderTex(open + diagram + "." + close, macros);
+    assert.deepEqual(r.warnings, []);
+    assert.match(r.html, /<div class="tikzcd"/);
+    assert.match(r.html, /<\/div>\.<\/div><details/);
+  }
+});
+
+test("tikzcd ignores quiver and inline comments and uses the book macros in nodes and labels", () => {
+  const r = renderTex(String.raw`\[
+% https://q.uiver.app/#example
+\begin{tikzcd}
+  \Q \ar[r, "\Q"] & 50\% % ignored \ar[bogus]
+\end{tikzcd}
+\]`, macros);
+  assert.deepEqual(r.warnings, []);
+  assert.ok(!r.html.includes("q.uiver.app"));
+  assert.match(r.html, /class="tikzcd-node".*?mathvariant="double-struck"/s);
+  assert.match(r.html, /class="tikzcd-label".*?mathvariant="double-struck"/s);
+  assert.match(r.html, /<annotation[^>]*>50\\%<\/annotation>/);
+});
+
+test("tikzcd falls back to escaped source for unsupported options or invalid arrows", () => {
+  const cases = [
+    [String.raw`\begin{tikzcd}[baseline = {a,b}] A & B \end{tikzcd}`, "baseline = {a,b}"],
+    [String.raw`\begin{tikzcd} A \ar[r] \end{tikzcd}`, String.raw`\ar[r]`],
+    [String.raw`\begin{tikzcd} A & B \ar[d] \\ C \end{tikzcd}`, String.raw`\ar[d]`],
+    [String.raw`\begin{tikzcd} A \ar[r] & {B & C \end{tikzcd}`, "{B & C"],
+    [String.raw`\begin{tikzcd} A & B`, String.raw`\end{tikzcd}`],
+    [String.raw`\[D = ` + diagram + String.raw`\]`, "D ="],
+  ];
+  for (const [src, warning] of cases) {
+    const r = renderTex(src, macros);
+    assert.ok(r.warnings.some(w => w.message.includes(warning)));
+    assert.match(r.html, /^<pre class="tex-diagram">/);
+    assert.doesNotMatch(r.html, /class="tikzcd"/);
+  }
+});
+
+test("a tikzcd math error affects only that cell and references keep the usual warning", () => {
+  const r = renderTex(String.raw`\begin{tikzcd} \ref{ABCD} \ar[r] & B \end{tikzcd}`, macros);
+  assert.deepEqual(r.refs, []);
+  assert.ok(r.warnings.some(w => w.message.includes("\\ref inside math")));
+  assert.equal(r.warnings.filter(w => w.message.startsWith("Math error:")).length, 1);
+  assert.match(r.html, /class="tikzcd-node"><span class="math-error"/);
+  assert.match(r.html, /class="tikzcd-node"><span class="katex"/);
+});
+
+test("tikzcd escapes HTML in node math, in labels and in the source", () => {
+  const r = renderTex(String.raw`\begin{tikzcd}
+  \text{<img src=x>} \ar[r, "{\text{<script>}}"] & B
+\end{tikzcd}`, macros);
+  assert.deepEqual(r.warnings, []);
+  assert.match(r.html, /class="tikzcd-node".*?<annotation[^>]*>\\text\{&lt;img src=x&gt;\}/s);
+  assert.match(r.html, /class="tikzcd-label".*?<annotation[^>]*>\\scriptstyle \{\\text\{&lt;script&gt;\}\}/s);
+  assert.match(r.html, /aria-label="[^"]*&lt;img src=x&gt;[^"]*"/);
+  assert.match(r.html, /<pre>[^]*&lt;img src=x&gt;[^]*&lt;script&gt;[^]*<\/pre>/);
+  assert.doesNotMatch(r.html, /<(?:img|script)\b/);
+});
+
+test("tikzcd rejects hostile colour values", () => {
+  for (const option of ['color={red;position:absolute}', '"f"{text={red;position:absolute}}']) {
+    const r = renderTex(String.raw`\begin{tikzcd} A \ar[r, ${option}] & B \end{tikzcd}`, macros);
+    assert.match(r.html, /<pre class="tex-diagram">/);
+    assert.doesNotMatch(r.html, /style=|data-arrows=/);
+    assert.ok(r.warnings.some(w => w.message.includes("red;position:absolute")));
+  }
+});
+
 test("math errors become warnings", () => {
   const r = renderTex(String.raw`$\frac{1}$ and \foo{x}`, macros);
   assert.equal(r.warnings.length, 2);

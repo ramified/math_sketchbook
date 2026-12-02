@@ -4,8 +4,26 @@
     {
       "name": "grh-notes",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev", "--", "--port", "8787"],
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "8787"
+      ],
       "port": 8787
+    },
+    {
+      "name": "small-problems",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev:problems",
+        "--",
+        "--port",
+        "8788"
+      ],
+      "port": 8788
     }
   ]
 }

@@ -100,6 +100,68 @@ test("parses signed shifts, quiver heights and bend angles", () => {
   assert.deepEqual(unsupported, []);
 });
 
+test("parses both rounded connecting arrows and keeps the label on the marked segment", () => {
+  for (const [radius, rise, label, expectedRadius, pos] of [
+    ["rounded corners", "1.4", tex`"{\delta}"{description, pos=0.75}`, 0.4, 0.75],
+    ["rounded corners = 3pt", "-1.1", tex`"{\delta}" description`, 0.3, 0.5],
+  ] as const) {
+    const parsed = parseTikzcd(tex`\begin{tikzcd}[row sep=2.8em]
+      0 & A & B & C \\
+      {} & A' & B' & 0
+      \arrow[${radius}, ${label}, to path={
+        -- ([xshift=2ex]\tikztostart.east)
+        |- ([xshift=-2ex,yshift=${rise}em]\tikztotarget.west) \tikztonodes
+        -| ([xshift=-2ex]\tikztotarget.west) -- (\tikztotarget)
+      }, from=1-4, to=2-2]
+    \end{tikzcd}`);
+    assert.deepEqual(parsed.unsupported, []);
+    const [arrow] = parsed.arrows;
+    assert.deepEqual([arrow.from, arrow.to], [[0, 3], [1, 1]]);
+    assert.equal(arrow.roundedCorners, expectedRadius);
+    assert.deepEqual(arrow.toPath, {
+      segments: [
+        { kind: "--", point: { node: "start", anchor: "east", x: 0.8612, y: 0 } },
+        { kind: "|-", point: { node: "target", anchor: "west", x: -0.8612, y: Number(rise) } },
+        { kind: "-|", point: { node: "target", anchor: "west", x: -0.8612, y: 0 } },
+        { kind: "--", point: { node: "target", anchor: undefined, x: 0, y: 0 } },
+      ],
+      labelSegment: 1,
+    });
+    assert.equal(arrow.labels[0].pos, pos);
+    assert.equal(arrow.labels[0].description, true);
+  }
+});
+
+test("reads marker placement, mixed shift units and anchor names", () => {
+  for (const [placement, pos] of [["near start", 0.25], ["near end", 0.75], ["pos = .6", 0.6]] as const) {
+    const parsed = parseTikzcd(tex`A \ar[r, to path = {
+        -- ( [ yshift = -2 pt , xshift = +.5 em ] \tikztostart . north )
+        -| (\tikztotarget.south) [ ${placement} ] \tikztonodes -- (\tikztotarget.center)
+      }, "x", "y"{pos=.4}] & B`);
+    assert.deepEqual(parsed.unsupported, []);
+    const [arrow] = parsed.arrows;
+    assert.deepEqual(arrow.toPath?.segments.map(({ point }) => point.anchor), ["north", "south", "center"]);
+    assert.deepEqual(arrow.toPath?.segments[0].point, { node: "start", anchor: "north", x: 0.5, y: -0.2 });
+    assert.deepEqual(arrow.labels.map(label => label.pos), [pos, 0.4]);
+  }
+});
+
+test("reports the exact option for paths outside the supported grammar", () => {
+  for (const option of [
+    "rounded corners = 2em", "rounded corners=-1pt", "to path={}",
+    tex`to path= -- (\tikztotarget)`,
+    tex`to path = { .. (\tikztotarget) }`,
+    tex`to path={ -- (\tikztotarget.north east) }`,
+    tex`to path={ -- ([xshift=2cm]\tikztotarget) }`,
+    tex`to path={ -- ([rotate=10]\tikztotarget) }`,
+    tex`to path={ -- (\tikztotarget) [near middle] \tikztonodes }`,
+    tex`to path={ -- (\tikztostart.east) \tikztonodes -- (\tikztotarget) \tikztonodes }`,
+  ]) {
+    const parsed = parseTikzcd(tex`A \ar[r, ${option}] & B`);
+    assert.deepEqual(parsed.unsupported, [option]);
+  }
+});
+
 test("retains unsupported option text and reports unresolved arrows", () => {
   const parsed = parseTikzcd(tex`\begin{tikzcd}[column sep=bogus, baseline = {x,y}]
     A \ar[r, shorten   >=1pt, "x"{inner sep=0pt, mystery ={a,b}}, curve={height=2pt, strange = 4}]

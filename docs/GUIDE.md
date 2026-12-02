@@ -167,6 +167,7 @@ block and every proof marked **Not yet understood** starts collapsed while draft
   `tail`, `maps to` / `mapsto`, `two heads`, `no head`, `equals` / `equal`, `Rightarrow`, `dashed`,
   `dotted`, `draw=none`, `crossing over`, `swap`, named colours, shifts, bends and quiver's
   `curve={height=…}`. Set spacing with `sep`, `row sep`, `column sep` or extra row gaps such as `\\[2pt]`.
+  Connecting arrows support `rounded corners` (4pt by default) and `to path={…}` with `--`, `|-`, `-|`, start/target anchors, shifts and `\tikztonodes` for labels.
   Other TikZ options, missing arrow endpoints and additional math in the same display show the source and an editor
   warning. `tikzpicture` and `xy` are shown as source. Simple `CD` diagrams also work.
 - **Not supported yet:** `\label` / `\eqref` for equations (`\label` is silently ignored) and `\ref` *inside*

@@ -17,6 +17,7 @@
   const add = ([x, y], [u, v]) => [x + u, y + v];
   const subtract = ([x, y], [u, v]) => [x - u, y - v];
   const scale = ([x, y], factor) => [x * factor, y * factor];
+  const dot = ([x, y], [u, v]) => x * u + y * v;
   const magnitude = ([x, y]) => Math.hypot(x, y);
   const unit = vector => scale(vector, 1 / (magnitude(vector) || 1));
   const right = ([x, y]) => [-y, x];
@@ -106,6 +107,43 @@
     return points.map(point => add(point, offset));
   }
 
+  function customPath(from, to, arrow, em) {
+    const samePoint = (a, b) => magnitude(subtract(a, b)) < 0.001;
+    const vertices = [{ point: from.anchor, node: from }];
+    function append(point, node) {
+      if (!samePoint(vertices.at(-1).point, point)) vertices.push({ point, node });
+      else if (node) vertices.at(-1).node = node;
+      return vertices.length - 1;
+    }
+
+    let labelIndices;
+    arrow.toPath.segments.forEach(({ kind, point }, index) => {
+      const node = point.node === "start" ? from : to;
+      const [x, y] = node.anchor;
+      const anchor = {
+        east: [node.right, y], west: [node.left, y],
+        north: [x, node.top], south: [x, node.bottom],
+      }[point.anchor] ?? node.anchor;
+      const end = add(anchor, [point.x * em, -point.y * em]);
+      const start = vertices.length - 1;
+      const [sx, sy] = vertices[start].point;
+      const middle = kind === "|-" ? append([sx, end[1]]) : kind === "-|" ? append([end[0], sy]) : undefined;
+      const last = append(end, !point.anchor && !point.x && !point.y ? node : undefined);
+      if (index === arrow.toPath.labelSegment) labelIndices = middle === undefined ? [start, last] : [start, middle, last];
+    });
+    if (vertices.length < 2) return null;
+
+    const normal = right(unit(subtract(to.anchor, from.anchor)));
+    const offset = scale(normal, -arrow.shift * 0.56 * ex * em);
+    const clipped = vertices.map(({ point, node }, i) => {
+      const neighbour = vertices[i === 0 ? 1 : i - 1].point;
+      return add(node ? boundary(node, neighbour) : point, offset);
+    });
+    const points = clipped.filter((point, i) => i === 0 || !samePoint(point, clipped[i - 1]));
+    if (points.length < 2) return null;
+    return { points, labelSegment: labelIndices?.map(i => clipped[i]) };
+  }
+
   function pointAt(points, t) {
     if (points.length === 2) return mix(points[0], points[1], t);
     const a = mix(points[0], points[1], t);
@@ -127,9 +165,25 @@
     return `M ${coords(start)} ${rest.length === 1 ? "L" : "C"} ${rest.map(coords).join(" ")}`;
   }
 
-  function drawLabel(element, label, points, arrow, em) {
+  function labelPlacement(points, label, polyline, labelSegment) {
     const pos = Math.max(0, Math.min(1, label.pos));
-    const [x, y] = pointAt(points, pos);
+    if (!polyline) return [pointAt(points, pos), tangentAt(points, pos)];
+    const [start, endOrCorner, end] = labelSegment;
+    let a = start;
+    let b = endOrCorner;
+    let t = pos;
+    if (end) {
+      // TikZ puts the elbow at .5, even when the legs have different lengths.
+      if (pos >= 0.5) [a, b] = [endOrCorner, end];
+      t = 2 * pos - (pos >= 0.5 ? 1 : 0);
+    }
+    let direction = subtract(b, a);
+    if (magnitude(direction) < 0.001 && end) direction = subtract(end, start);
+    return [mix(a, b, t), unit(direction)];
+  }
+
+  function drawLabel(element, label, [position, tangent], arrow, em) {
+    const [x, y] = position;
     const wrapper = element.getBoundingClientRect();
     const box = measureMath(element, wrapper);
     const { width, height } = box;
@@ -138,7 +192,7 @@
     let top = y - height / 2;
     if (!label.center) {
       const side = label.swap !== arrow.swap ? 1 : -1;
-      const [nx, ny] = scale(right(tangentAt(points, pos)), side);
+      const [nx, ny] = scale(right(tangent), side);
       // On an axis use the midpoint of the near edge, otherwise use the near corner.
       if (Math.abs(nx) > 0.05) left += Math.sign(nx) * (width / 2 + gap);
       if (Math.abs(ny) > 0.05) top += Math.sign(ny) * (height / 2 + gap);
@@ -175,23 +229,78 @@
     C ${-doubleLane} ${0.05 * doubleLane} ${-2.75 * doubleLane} ${1.25 * doubleLane}
     ${-3.4 * doubleLane} ${2.65 * doubleLane}`;
 
-  function drawShaft(group, points, arrow, em) {
+  function polylineDirections(points) {
+    return points.slice(1).map((point, i) => unit(subtract(point, points[i])));
+  }
+
+  function roundedPathData(points, radius, startClearance, endClearance) {
+    let d = `M ${coords(points[0])}`;
+    for (let i = 1; i < points.length - 1; i++) {
+      const point = points[i];
+      const before = subtract(points[i - 1], point);
+      const after = subtract(points[i + 1], point);
+      const beforeLength = magnitude(before);
+      const afterLength = magnitude(after);
+      const incoming = unit(before);
+      const outgoing = unit(after);
+      const cosine = dot(incoming, outgoing);
+      const limitBefore = i === 1 ? beforeLength - startClearance : beforeLength / 2;
+      const limitAfter = i === points.length - 2 ? afterLength - endClearance : afterLength / 2;
+      if (radius <= 0 || limitBefore <= 0 || limitAfter <= 0 || Math.abs(cosine) > 0.999999) {
+        d += ` L ${coords(point)}`;
+      } else {
+        // A circular fillet trims each leg by its radius times the tangent of half the turn.
+        const halfTurn = Math.sqrt((1 + cosine) / (1 - cosine));
+        const trim = Math.min(radius * halfTurn, limitBefore, limitAfter);
+        const arcRadius = trim / halfTurn;
+        const entry = add(point, scale(incoming, trim));
+        const exit = add(point, scale(outgoing, trim));
+        const sweep = dot(right(incoming), outgoing) < 0 ? 1 : 0;
+        d += ` L ${coords(entry)} A ${arcRadius} ${arcRadius} 0 0 ${sweep} ${coords(exit)}`;
+      }
+    }
+    return d + ` L ${coords(points.at(-1))}`;
+  }
+
+  function offsetPolyline(points, directions, lane) {
+    return points.map((point, i) => {
+      const before = directions[i - 1] ?? directions[i];
+      const after = directions[i] ?? before;
+      const miter = 1 + dot(before, after);
+      const normal = miter > 0.01 ? scale(right(add(before, after)), 1 / miter) : right(after);
+      return add(point, scale(normal, lane));
+    });
+  }
+
+  function shaftInsets(arrow, em) {
     const startInset = { bar: 0.75 * rule, tail: headBack, hook: hookLength, "hook'": hookLength, none: 0 }[arrow.tail] * em;
     const endInset = (arrow.head === "implies" ? impliesInset : arrow.head === "none" ? 0 : rule) * em;
+    const headClearance = (arrow.head === "implies" ? 3.4 * doubleLane + rule :
+      arrow.head === "none" ? 0 : headBack + rule + (arrow.head === "two" ? headSeparation : 0)) * em;
+    return { startInset, endInset, headClearance };
+  }
+
+  function drawShaft(group, points, arrow, em, directions, insets) {
+    const { startInset, endInset, headClearance } = insets;
     if (points.length === 2 && magnitude(subtract(points[1], points[0])) <= startInset + endInset) return;
 
     const dash = arrow.dash === "dashed" ? `${7 * rule * em} ${4 * rule * em}` :
       arrow.dash === "dotted" ? `${rule * em} ${0.2 * em}` : null;
     const lanes = arrow.double ? [-doubleLane, doubleLane] : [0];
+    const radius = (arrow.roundedCorners ?? 0) * em;
     for (const lane of lanes) {
-      const shaft = points.map((point, i) => {
+      const shaft = directions && lane ? offsetPolyline(points, directions, lane * em) : points.map((point, i) => {
+        if (!lane) return point;
         const offset = scale(right(tangentAt(points, i / (points.length - 1))), lane * em);
         return add(point, offset);
       });
       // PGF shortens the shaft along the end tangents before applying its dash pattern.
-      shaft[0] = add(shaft[0], scale(tangentAt(points, 0), startInset));
-      shaft[shaft.length - 1] = add(shaft.at(-1), scale(tangentAt(points, 1), -endInset));
-      const path = svg("path", { d: pathData(shaft), "stroke-linecap": "butt" });
+      const start = directions ? Math.min(startInset, magnitude(subtract(shaft[1], shaft[0]))) : startInset;
+      const end = directions ? Math.min(endInset, magnitude(subtract(shaft.at(-1), shaft.at(-2)))) : endInset;
+      shaft[0] = add(shaft[0], scale(directions?.[0] ?? tangentAt(points, 0), start));
+      shaft[shaft.length - 1] = add(shaft.at(-1), scale(directions?.at(-1) ?? tangentAt(points, 1), -end));
+      const d = directions ? roundedPathData(shaft, radius, 0, headClearance - end) : pathData(shaft);
+      const path = svg("path", { d, "stroke-linecap": "butt" });
       if (dash) path.setAttribute("stroke-dasharray", dash);
       group.append(path);
     }
@@ -206,9 +315,9 @@
     }));
   }
 
-  function drawTips(group, points, arrow, em) {
+  function drawTips(group, points, arrow, em, directions) {
     const end = points.at(-1);
-    const tangent = tangentAt(points, 1);
+    const tangent = directions?.at(-1) ?? tangentAt(points, 1);
     if (arrow.head !== "none") {
       const tip = add(end, scale(tangent, -rule / 2 * em));
       drawTip(group, tip, tangent, em, arrow.head === "implies" ? impliesPath : headPath);
@@ -217,7 +326,7 @@
       }
     }
     const start = points[0];
-    const startTangent = tangentAt(points, 0);
+    const startTangent = directions?.[0] ?? tangentAt(points, 0);
     if (arrow.tail === "bar") {
       drawTip(group, add(start, scale(startTangent, rule / 2 * em)), startTangent, em, barPath);
     } else if (arrow.tail === "tail") {
@@ -242,9 +351,9 @@
       const mask = svg("mask", { id, maskUnits: "userSpaceOnUse", ...viewport });
       mask.append(svg("rect", { ...viewport, fill: "white" }));
       for (const rect of cutouts) mask.append(svg("rect", { ...rect, fill: "black" }));
-      for (const { points } of crossings) {
+      for (const { d } of crossings) {
         mask.append(svg("path", {
-          d: pathData(points), fill: "none", stroke: "black", "stroke-width": 1.5 * ex * em,
+          d, fill: "none", stroke: "black", "stroke-width": 1.5 * ex * em,
           "stroke-linecap": "round",
         }));
       }
@@ -274,24 +383,34 @@
     const paths = [];
     let labelIndex = 0;
     for (const arrow of arrows) {
-      const points = arrowPath(nodeAt(arrow.from), nodeAt(arrow.to), arrow, em);
+      const from = nodeAt(arrow.from);
+      const to = nodeAt(arrow.to);
+      const polyline = arrow.toPath && customPath(from, to, arrow, em);
+      const points = arrow.toPath ? polyline?.points : arrowPath(from, to, arrow, em);
+      const showLabels = points && (!polyline || polyline.labelSegment);
       const cutouts = [];
       for (const label of arrow.labels) {
         const element = labels[labelIndex++];
         // Clear display before measuring a label hidden on an earlier draw.
-        element.style.display = points ? "" : "none";
-        if (!points) continue;
-        const placed = drawLabel(element, label, points, arrow, em);
+        element.style.display = showLabels ? "" : "none";
+        if (!showLabels) continue;
+        const placement = labelPlacement(points, label, polyline, polyline?.labelSegment);
+        const placed = drawLabel(element, label, placement, arrow, em);
         expandBounds(bounds, placed.bounds);
         if (placed.cutout) cutouts.push(placed.cutout);
       }
       if (!points || arrow.hidden) continue;
       const group = svg("g");
       if (arrow.color) group.style.color = arrow.color;
-      drawShaft(group, points, arrow, em);
-      drawTips(group, points, arrow, em);
+      const directions = polyline && polylineDirections(points);
+      const insets = shaftInsets(arrow, em);
+      drawShaft(group, points, arrow, em, directions, insets);
+      drawTips(group, points, arrow, em, directions);
       strokes.append(group);
-      paths.push({ group, points, cutouts, crossing: arrow.crossing });
+      const d = arrow.crossing ? (directions
+        ? roundedPathData(points, (arrow.roundedCorners ?? 0) * em, insets.startInset, insets.headClearance)
+        : pathData(points)) : null;
+      paths.push({ group, d, cutouts, crossing: arrow.crossing });
     }
     layer.replaceChildren(defs, strokes);
     if (paths.length > 0) expandBounds(bounds, strokes.getBBox(), rule * em);

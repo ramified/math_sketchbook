@@ -8,6 +8,17 @@ type Label = {
   description: boolean;
   color?: string;
 };
+type PendingLabel = Omit<Label, "pos"> & { pos?: number };
+
+type PathPoint = {
+  node: "start" | "target";
+  anchor?: "east" | "west" | "north" | "south" | "center";
+  x: number;
+  y: number;
+};
+
+type PathSegment = { kind: "--" | "|-" | "-|"; point: PathPoint };
+type ToPath = { segments: PathSegment[]; labelSegment?: number; labelPos?: number };
 
 type ArrowStyle = {
   labels: Label[];
@@ -19,6 +30,8 @@ type ArrowStyle = {
   crossing: boolean;
   shift: number;
   curve?: { height: number; pos: number } | { angle: number };
+  roundedCorners?: number;
+  toPath?: ToPath;
   color?: string;
   labelColor?: string;
   swap: boolean;
@@ -156,7 +169,7 @@ function option(src: string) {
   return [key.trim().replace(/\s+/g, " "), value, equal === -1] as const;
 }
 
-function readLabel(raw: string, unsupported: string[]): Label | undefined {
+function readLabel(raw: string, unsupported: string[]): PendingLabel | undefined {
   let end = -1;
   for (const i of outsideGroups(raw, 1, false)) {
     if (raw[i] === '"') {
@@ -165,7 +178,9 @@ function readLabel(raw: string, unsupported: string[]): Label | undefined {
     }
   }
   if (end === -1) return undefined;
-  const label: Label = { tex: raw.slice(1, end), pos: 0.5, swap: false, center: false, description: false };
+  const label: PendingLabel = {
+    tex: raw.slice(1, end), swap: false, center: false, description: false,
+  };
   let suffix = raw.slice(end + 1).trim();
   if (suffix.startsWith("'")) {
     label.swap = true;
@@ -203,6 +218,59 @@ function readCurve(value: string, unsupported: string[]) {
   return { height, pos };
 }
 
+function pathLength(value: string) {
+  const unit = value.slice(-2);
+  if (unit !== "pt" && unit !== "em" && unit !== "ex") return undefined;
+  const amount = finiteNumber(value.slice(0, -2).trim());
+  if (amount === undefined) return undefined;
+  return unit === "pt" ? amount / 10 : unit === "ex" ? amount * 0.4306 : amount;
+}
+
+function readToPath(raw: string): ToPath | undefined {
+  const value = raw.slice(raw.indexOf("=") + 1).trim();
+  if (!value.startsWith("{") || groupEnd(value, 0) !== value.length - 1) return undefined;
+  const source = unbrace(value);
+  const segment = /\s*(--|\|-|-\|)\s*\(\s*(?:\[([^\]]*)\]\s*)?\\tikzto(start|target)\s*(?:\.\s*(east|west|north|south|center)\s*)?\)/y;
+  const nodes = /\s*(?:\[([^\]]*)\]\s*)?\\tikztonodes(?![a-zA-Z])/y;
+  const path: ToPath = { segments: [] };
+  let index = 0;
+  while (index < source.length) {
+    segment.lastIndex = index;
+    const match = segment.exec(source);
+    if (!match) return undefined;
+    const [, kind, shifts, node, anchor] = match;
+    const point: PathPoint = { node: node as PathPoint["node"], anchor: anchor as PathPoint["anchor"], x: 0, y: 0 };
+    if (shifts !== undefined) {
+      const seen = new Set<string>();
+      for (const shift of shifts.split(",")) {
+        const dimension = /^\s*([xy])shift\s*=\s*([\s\S]*?)\s*$/.exec(shift);
+        if (!dimension || seen.has(dimension[1])) return undefined;
+        const distance = pathLength(dimension[2]);
+        if (distance === undefined) return undefined;
+        seen.add(dimension[1]);
+        point[dimension[1] as "x" | "y"] = distance;
+      }
+    }
+    path.segments.push({ kind: kind as PathSegment["kind"], point });
+    index = segment.lastIndex;
+    nodes.lastIndex = index;
+    const marker = nodes.exec(source);
+    if (!marker) continue;
+    if (path.labelSegment !== undefined) return undefined;
+    path.labelSegment = path.segments.length - 1;
+    index = nodes.lastIndex;
+    if (marker[1] !== undefined) {
+      const placement = marker[1].trim().replace(/\s+/g, " ");
+      const position = /^pos\s*=\s*(.+)$/.exec(placement);
+      if (placement === "near start") path.labelPos = 0.25;
+      else if (placement === "near end") path.labelPos = 0.75;
+      else if (position) path.labelPos = finiteNumber(position[1]);
+      if (path.labelPos === undefined) return undefined;
+    }
+  }
+  return path.segments.length ? path : undefined;
+}
+
 function readCell(value: string): Cell | undefined {
   const match = /^([1-9]\d*)-([1-9]\d*)$/.exec(value);
   if (!match) return undefined;
@@ -216,11 +284,12 @@ function readArrow(src: string, from: Cell, source: string, unsupported: string[
   const style: ArrowStyle = {
     labels: [], head: "to", tail: "none", double: false, hidden: false, crossing: false, shift: 0, swap: false,
   };
+  const labels: PendingLabel[] = [];
   const arrow: PendingArrow = { style, from, source };
   for (const part of splitOptions(src)) {
     if (part.startsWith('"')) {
       const label = readLabel(part, unsupported);
-      if (label) style.labels.push(label);
+      if (label) labels.push(label);
       else unsupported.push(part);
       continue;
     }
@@ -257,6 +326,14 @@ function readArrow(src: string, from: Cell, source: string, unsupported: string[
     else if (key === "swap" && bare) style.swap = !style.swap;
     else if ((key === "shift left" || key === "shift right") && count !== undefined) {
       style.shift += key === "shift left" ? count : -count;
+    } else if (key === "rounded corners") {
+      const radius = bare ? 0.4 : value.endsWith("pt") ? pathLength(value) : undefined;
+      if (radius !== undefined && radius >= 0) style.roundedCorners = radius;
+      else unsupported.push(part);
+    } else if (key === "to path" && !bare) {
+      const path = readToPath(part);
+      if (path) style.toPath = path;
+      else unsupported.push(part);
     } else if (key === "curve" && value) style.curve = readCurve(value, unsupported);
     else if (key === "bend left" || key === "bend right") {
       const angle = bare ? 30 : finiteNumber(value);
@@ -268,6 +345,9 @@ function readArrow(src: string, from: Cell, source: string, unsupported: string[
       else style.labelColor = namedColor;
     } else unsupported.push(part);
   }
+  style.labels = labels.map(({ tex, pos, ...appearance }) => ({
+    tex, pos: pos ?? style.toPath?.labelPos ?? 0.5, ...appearance,
+  }));
   return arrow;
 }
 

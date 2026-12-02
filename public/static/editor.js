@@ -548,7 +548,7 @@
   }
 
   function wireProof(fs) {
-    fs.querySelectorAll("textarea[data-preview]").forEach(wirePreview);
+    fs.querySelectorAll("textarea[data-preview]").forEach((textarea) => wirePreview(textarea));
     fs.querySelector("[data-remove]").addEventListener("click", () => {
       if (confirm("Remove this proof? (It stays in the history.)")) {
         fs.remove();

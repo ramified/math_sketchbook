@@ -45,7 +45,7 @@ Every new task spec must require following this file.
 
 ## Lessons from the editor's remarks (distilled 2026-12-01 from remarks #1–#52)
 
-The nightly remark run appends to this section. Last distilled through editor message id 113 (`ai_remark_messages.id`, GRH book). Each bullet is a recurring complaint turned into a rule; the remark
+The nightly remark run appends to this section. Last distilled through editor message id 120 (GRH book) and 22 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
 numbers are evidence, not required reading.
 
 - **Display the formula, do not describe it.** When a statement or definition specifies a quantity, write it as a
@@ -85,3 +85,11 @@ numbers are evidence, not required reading.
   sentence so the reader can skip it. (#16, #51)
 - **Put the idea in the proof, not in the statement.** A statement contains the claim only; the idea paragraph opens
   the proof. (#38)
+- **Give maps and bijections as displays**: domain, codomain, then the formula on the next line; write a bijection as
+  $Alongleftrightarrow{dots}$ with its map below. Name the objects (line bundles, sections) in formulas. (Small problems, 2026-12-02)
+- **Do not use the source being learned as a proof.** Write the proof. For any other cited theorem that carries a step,
+  state it and sketch why it is true. (Small problems, 2026-12-02)
+- **Split the key step** into separate lemmas with a short motivation and named proof steps. (Small problems, 2026-12-02)
+- **Use the most elementary definition**, without machinery the proof never needs. Say explicitly when a formula is a
+  definition, and whether a chosen object is unique. Reserve familiar symbols for their usual meaning. (Small problems, 2026-12-02)
+- **For a new space, give its basic invariants** (for a surface: Hodge numbers, Picard group, intersection matrix). (Small problems, 2026-12-02)

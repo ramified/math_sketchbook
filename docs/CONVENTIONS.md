@@ -86,7 +86,7 @@ numbers are evidence, not required reading.
 - **Put the idea in the proof, not in the statement.** A statement contains the claim only; the idea paragraph opens
   the proof. (#38)
 - **Give maps and bijections as displays**: domain, codomain, then the formula on the next line; write a bijection as
-  $Alongleftrightarrow{dots}$ with its map below. Name the objects (line bundles, sections) in formulas. (Small problems, 2026-12-02)
+  $A\longleftrightarrow B$ with its map below. Name the objects (line bundles, sections) in formulas. (Small problems, 2026-12-02)
 - **Do not use the source being learned as a proof.** Write the proof. For any other cited theorem that carries a step,
   state it and sketch why it is true. (Small problems, 2026-12-02)
 - **Split the key step** into separate lemmas with a short motivation and named proof steps. (Small problems, 2026-12-02)

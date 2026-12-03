@@ -103,7 +103,7 @@
     const time = item.querySelector("time");
     time.dateTime = message.created_at.replace(" ", "T") + "Z";
     time.textContent = message.created_at + " UTC";
-    item.querySelector(".remark-message-body").textContent = message.body;
+    item.querySelector(".remark-message-body").innerHTML = message.body_html;
     return item;
   }
 
@@ -219,7 +219,10 @@
       if (!quotes.length && !previous) continue;
       const formulas = [...block.querySelectorAll(mathSource)].map((a) => normal(a.textContent));
       const copy = block.cloneNode(true);
-      copy.querySelectorAll(".katex").forEach((k) => k.replaceWith(" "));
+      copy.querySelectorAll(".katex, .pin-btn").forEach((node) => {
+        if (node.matches(".pin-btn")) node.remove();
+        else node.replaceWith(" ");
+      });
       const text = normal(copy.textContent);
       const matches = quotes.filter((r) => {
         const quote = normal(r.quote);
@@ -238,7 +241,7 @@
   }
 
   function wireRemarks(panel) {
-    const { tag, section } = panel.dataset;
+    const { tag, section, kind } = panel.dataset;
     const list = panel.querySelector(".remarks-list");
     const loadStatus = panel.querySelector(".remark-status");
     const general = panel.querySelector(".general-remark");
@@ -251,7 +254,15 @@
       row.id = "remark-" + remark.id;
       const find = (selector) => row.querySelector(selector);
       const field = remark.field + (remark.proof_id ? " #" + remark.proof_id : "");
-      find(".remark-field").textContent = section ? remark.target_tag + " · " + field : field;
+      const heading = find(".remark-field");
+      if (kind === "result" && remark.field === "general") {
+        heading.textContent = field;
+      } else {
+        const link = document.createElement("a");
+        link.textContent = remark.target_label;
+        link.href = document.getElementById(remark.target_anchor) ? "#" + remark.target_anchor : remark.target_href;
+        heading.append(link, " · " + field);
+      }
       setRemarkStatus(row, remark);
       find(".remark-lost").hidden = remark.anchor_ok;
       find(".remark-quote").textContent = remark.quote;
@@ -371,7 +382,8 @@
     if (textarea) {
       for (const event of ["select", "mouseup", "keyup", "input"]) textarea.addEventListener(event, fromTextarea);
     }
-    preview.addEventListener("mousedown", () => {
+    preview.addEventListener("mousedown", (event) => {
+      if (event.target.closest(".pin-btn")) return;
       selectedInPreview = false;
       offer("", null, null);
     });
@@ -381,6 +393,7 @@
       button.style.top = Math.max(0, Math.min(event.clientY - view.top, view.height - 30)) + "px";
     }
     preview.addEventListener("mouseup", (event) => {
+      if (event.target.closest(".pin-btn")) return;
       const selection = window.getSelection();
       if (!selection || selection.isCollapsed || !selection.rangeCount) return;
       const range = selection.getRangeAt(0);
@@ -393,7 +406,7 @@
       fromPreview(annotation?.textContent || selection.toString().trim());
     });
     preview.addEventListener("click", (event) => {
-      if (selectedInPreview) return;
+      if (selectedInPreview || event.target.closest(".pin-btn")) return;
       placeOffer(event);
       fromPreview(event.target.closest(".katex-display, .math-display")?.querySelector(mathSource)?.textContent);
     });
@@ -415,9 +428,49 @@
   }
 
   // ---- live preview
+  const nativeSourceSizing = CSS.supports("field-sizing", "content");
+
+  function fitSource(input) {
+    if (nativeSourceSizing || input.hasAttribute("data-manual-size")) return;
+    const scroll = input.scrollTop;
+    const border = input.offsetHeight - input.clientHeight;
+    input.style.height = "0px";
+    input.style.height = (input.scrollHeight + border) + "px";
+    input.scrollTop = scroll;
+  }
+
+  function wireSourceSize(input) {
+    const grip = input.parentElement.querySelector(".tex-resize");
+    grip.hidden = false;
+    const resize = (height) => {
+      input.setAttribute("data-manual-size", "");
+      input.style.height = height + "px";
+    };
+    let startY, startHeight;
+    grip.addEventListener("pointerdown", (event) => {
+      if (!event.isPrimary || event.button !== 0) return;
+      event.preventDefault();
+      startY = event.clientY;
+      startHeight = input.getBoundingClientRect().height;
+      grip.setPointerCapture(event.pointerId);
+    });
+    grip.addEventListener("pointermove", (event) => {
+      if (grip.hasPointerCapture(event.pointerId) && (event.clientY !== startY || input.hasAttribute("data-manual-size"))) {
+        resize(Math.max(0, startHeight + event.clientY - startY));
+      }
+    });
+    grip.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+      event.preventDefault();
+      resize(input.getBoundingClientRect().height + (event.key === "ArrowUp" ? -16 : 16));
+    });
+    fitSource(input);
+  }
+
   // `target` is given by the whole-section page, whose blocks know their own tag/field/proof.
   function wirePreview(textarea, trackFormEdits = true, target = null) {
     const pair = textarea.closest(".tex-pair");
+    wireSourceSize(textarea);
     const preview = pair.querySelector(".preview");
     const warn = pair.querySelector(".preview-warnings");
     const getSource = () => textarea.value;
@@ -442,6 +495,7 @@
       }
     };
     textarea.addEventListener("input", () => {
+      fitSource(textarea);
       if (trackFormEdits) dirty = true;
       clearTimeout(timer);
       timer = setTimeout(run, 350);
@@ -611,6 +665,10 @@
   function wireEditForm(form) {
     const status = document.getElementById("save-status");
     const warnUl = document.getElementById("save-warnings");
+    const saveBar = form.querySelector(".save-bar");
+    const measureSaveBar = () => document.body.style.setProperty("--save-bar-height", saveBar.offsetHeight + "px");
+    measureSaveBar();
+    new ResizeObserver(measureSaveBar).observe(saveBar);
     form.querySelectorAll("textarea[data-preview]").forEach((t) => {
       if (!t.closest("fieldset.proof-edit")) wirePreview(t);
     });
@@ -806,6 +864,14 @@
     document.querySelectorAll(".whole-section .reading-block").forEach(wireReadingBlock);
     const form = document.getElementById("edit-form");
     if (form) wireEditForm(form);
+    if (!nativeSourceSizing && (form || document.querySelector(".whole-section"))) {
+      let width;
+      new ResizeObserver(([entry]) => {
+        if (width === entry.contentRect.width) return;
+        width = entry.contentRect.width;
+        document.querySelectorAll(".tex-source > textarea").forEach(fitSource);
+      }).observe(document.body);
+    }
     const dashboard = document.querySelector(".edit-toc");
     if (dashboard) wireUnderstanding(dashboard);
     wireCreateForms();

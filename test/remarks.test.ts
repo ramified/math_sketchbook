@@ -207,7 +207,7 @@ test("remark routes require editor auth and public readers never query or render
     assert.equal(overview.status, 200);
     const page = await overview.text();
     assert.equal(page.includes(`href="/edit/result/AB22#remark-${id}"`), expected);
-    assert.equal(page.includes('<p class="remark-message-body">Fixed</p>'), expected);
+    assert.equal(page.includes('<div class="remark-message-body">Fixed</div>'), expected);
     assert.doesNotMatch(page, /<strong>Private AI annotation<\/strong>/);
   }
   const editor = await (await request("/edit/result/AB22")).text();
@@ -230,6 +230,84 @@ test("remark routes require editor auth and public readers never query or render
   }
   assert.ok(queries.every((query) => !/ai_remarks|ai_remark_messages/.test(query)));
   assert.equal((await request(`/api/edit/remarks/${id}/delete`, {})).status, 200);
+});
+
+test("remark messages link known targets and render only delimited math", async (t) => {
+  const { db, sql } = fixture(t);
+  sql.exec(String.raw`
+    INSERT INTO aliases (alias, tag) VALUES ('fixture-lemma', 'AB22');
+    UPDATE results SET title = 'A "quoted" title' WHERE tag = 'AB22';
+    INSERT INTO settings (key, value) VALUES ('macros', '\newcommand{\fixture}{z}')
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value;
+  `);
+  const note = String.raw`<script> & AB22, AB77, ab22, AB22extra, éAB22, fixture-lemma.
+$AB22$ \(\fixture\) \[x^2\] $$y^2$$
+\ref{fixture-lemma} \hyperref[AB22]{<em>here</em>} \ref{AB77} \hyperref[AB77]{AB22}
+$\badcommand{AB22}$
+An unmatched $AB22`;
+  const id = await createRemark(db, author, { target_tag: "AB22", field: "statement", quote: "statement", note });
+  const list = await (await editorRequest(db, "/api/edit/remarks?tag=AB22")).json();
+  const remark = list.find((entry: { id: number }) => entry.id === id);
+  const body: string = remark.messages[0].body_html;
+  assert.equal(remark.note, note);
+  assert.equal(remark.messages[0].body, note);
+  assert.equal(remark.target_label, "Lemma 1.1.1 — AB22");
+  assert.equal(remark.target_href, `/edit/result/AB22#remark-${id}`);
+  assert.equal(remark.target_anchor, "AB22-statement");
+  assert.match(body, /^&lt;script&gt; &amp; /);
+  assert.doesNotMatch(body, /<script>|<em>/);
+  assert.equal([...body.matchAll(/<a href="\/tag\/AB22" target="_blank" rel="noopener" title="Lemma 1\.1\.1 — A &quot;quoted&quot; title">/g)].length, 3);
+  assert.match(body, /AB77, ab22, AB22extra, éAB22, fixture-lemma\.\n/);
+  assert.match(body, /application\/x-tex">AB22<\/annotation>/);
+  assert.match(body, /application\/x-tex">\\fixture<\/annotation>/);
+  assert.equal([...body.matchAll(/class="katex"/g)].length, 4);
+  assert.equal([...body.matchAll(/class="katex-display"/g)].length, 2);
+  assert.match(body, />&lt;em&gt;here&lt;\/em&gt;<\/a> \\ref\{AB77\} \\hyperref\[AB77\]\{AB22\}\n\$\\badcommand\{AB22\}\$\nAn unmatched \$AB22$/);
+
+  const overview = await (await editorRequest(db, "/edit/remarks")).text();
+  assert.ok(overview.includes(`<div class="remark-message-body">${body}</div>`));
+  assert.ok(overview.includes(`<a href="${remark.target_href}">Lemma 1.1.1 — AB22</a>`));
+  const reply = "Compare AB22 with $x$.";
+  await updateRemark(db, "AI", id, { status: "done", ai_reply: reply });
+  const thread = await (await editorRequest(db, `/api/edit/remarks/${id}`)).json();
+  assert.equal(thread.messages.at(-1).body, reply);
+  assert.match(thread.messages.at(-1).body_html, /<a href="\/tag\/AB22"/);
+  assert.ok((await (await editorRequest(db, "/edit/remarks")).text()).includes(thread.messages.at(-1).body_html));
+});
+
+test("remark targets have stable anchors on edit and whole-section pages", async (t) => {
+  const { db } = fixture(t);
+  await createRemark(db, author, { target_tag: "AB22", field: "general", note: "General note" });
+  await createRemark(db, author, { target_tag: "AB22", field: "statement", note: "Statement note" });
+  await createRemark(db, author, { target_tag: "SE22", field: "intro", note: "Intro note" });
+  const read = await (await editorRequest(db, "/edit/section/SE22/read")).text();
+  const resultEdit = await (await editorRequest(db, "/edit/result/AB22")).text();
+  const sectionEdit = await (await editorRequest(db, "/edit/section/SE22")).text();
+  const remarks = await (await editorRequest(db, "/api/edit/remarks?section=SE22")).json();
+  for (const [field, anchor, edit] of [
+    ["general", "AB22", null], ["statement", "AB22-statement", resultEdit],
+    ["proof", "AB22-proof-1", resultEdit], ["intro", "section-intro", sectionEdit],
+  ] as const) {
+    const remark = remarks.find((entry: { field: string }) => entry.field === field);
+    assert.equal(remark.target_anchor, anchor);
+    assert.ok(read.includes(` id="${anchor}"`));
+    if (edit) assert.ok(edit.includes(` id="${anchor}"`));
+  }
+});
+
+test("the pinboard loads on reader pages and only the three content editor views", async (t) => {
+  const { db } = fixture(t);
+  for (const [path, enabled] of [
+    ["/", true], ["/bibliography", true], ["/tag/AB22", true], ["/tag/SE22", true], ["/tag/CH22", true],
+    ["/edit/result/AB22", true], ["/edit/section/SE22", true], ["/edit/section/CH22", true],
+    ["/edit/section/SE22/read", true],
+    ["/edit", false], ["/edit/settings", false], ["/edit/history/AB22", false], ["/edit/remarks", false], ["/login", false],
+  ] as const) {
+    const response = await (path === "/login" ? loginRequest(db, path) : editorRequest(db, path));
+    assert.equal(response.status, 200, path);
+    const page = await response.text();
+    assert.equal(page.includes('src="/static/pinboard.js?v='), enabled, path);
+  }
 });
 
 test("parking preserves status and thread, while sending and replying reopen parked remarks", async (t) => {

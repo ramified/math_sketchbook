@@ -1,6 +1,8 @@
 body.editor-mode { container-type: inline-size; }
 .editor-mode main:not(:has(> .whole-section)) { font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
 .editor-mode main:has(> #edit-form, > .setting-form) { max-width: 52rem; }
+.editor-mode main:has(> #edit-form) { overflow-wrap: anywhere; }
+.editor-mode main:has(> #edit-form) > .remarks-panel { max-width: 52rem; }
 .editor-mode .preview { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; font-size: 17px; }
 
 .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0.6rem 1rem; margin: 0.8rem 0; }
@@ -16,21 +18,32 @@ button.danger { color: var(--error); background: transparent; }
 
 .tex-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.5rem 1rem; margin: 0.8rem 0; }
 .tex-label { grid-column: 1 / -1; font-weight: 600; font-size: 0.9rem; }
-.tex-source { position: relative; }
-.tex-source > textarea { min-height: 10rem; }
+.tex-source { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-self: start; overflow-anchor: none; }
+.tex-source > textarea {
+  grid-area: 1 / 1; min-height: 10rem;
+  max-height: min(80vh, calc(100vh - var(--pinboard-inset, 0px) - var(--save-bar-height, 0px) - 1rem));
+  field-sizing: content; overflow: auto; resize: none; padding-bottom: 1rem;
+}
+.tex-source > textarea[data-manual-size] { field-sizing: fixed; max-height: none; }
+.tex-resize {
+  grid-area: 1 / 1; place-self: end; z-index: 1; margin: 0 1rem 2px 0;
+  width: 1.4rem; height: 1rem; padding: 0; border: 0; background: var(--bg);
+  color: var(--muted); cursor: ns-resize; touch-action: none;
+}
+.tex-resize::after { content: ""; display: block; width: 0.7rem; margin: auto; border-block: 1px solid; height: 0.3rem; }
 .preview { border: 1px dashed var(--border); border-radius: 4px; padding: 0.4rem 0.8rem; min-height: 4rem; overflow-x: auto; }
 .preview .draft-block { background: var(--accent-soft); padding: 0.35rem 0.65rem; }
 .preview-warnings, .warnings { grid-column: 1 / -1; color: var(--error); font-size: 0.85rem; margin: 0; }
 @media (max-width: 800px) { .tex-pair { grid-template-columns: minmax(0, 1fr); } }
 @media (width > 800px) {
-  .tex-pair {
-    /* The body supplies the available width, excluding any vertical scrollbar. */
+  .editor-mode main:has(> #edit-form) { max-width: 90rem; }
+  .tex-source { position: sticky; top: 0.5rem; }
+  .reading-form .tex-pair {
+    /* The body supplies the available width, excluding any vertical scrollbar and the pinboard. */
     --tex-pair-width: calc(min(100cqi, 90rem) - 2 * var(--main-gutter));
     width: var(--tex-pair-width);
     margin-inline: calc((100% - var(--tex-pair-width)) / 2);
   }
-  /* Cover the fieldset outline where the wider row crosses it. */
-  .proof-edit > .tex-pair { position: relative; background: var(--bg); }
 }
 
 .remark-selection { position: absolute; top: 0.35rem; right: 0.4rem; padding: 0.2rem 0.5rem; font-size: 0.8rem; box-shadow: 0 1px 4px #0002; }
@@ -49,6 +62,7 @@ button.danger { color: var(--error); background: transparent; }
 .remark-lost { color: var(--error); }
 .remark-quote { font: 0.85rem ui-monospace, Consolas, monospace; background: var(--accent-soft); padding: 0.4rem; }
 .remark-quote, .remark-message-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0.45rem 0; }
+.remark-message-body .math-display { white-space: normal; }
 .remark-status { font-size: 0.85rem; color: var(--muted); }
 .remark-thread { list-style: none; padding: 0; margin: 0.55rem 0; }
 .remark-message { margin: 0.35rem 0 0.35rem 1.4rem; padding: 0.4rem 0.65rem; border-inline-start: 3px solid var(--accent); background: var(--accent-soft); }
@@ -94,7 +108,8 @@ fieldset.proof-edit.restored { border-color: var(--accent); border-width: 2px; }
 .proof-actions { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 0.5rem; }
 
 .save-bar {
-  position: sticky; bottom: 0; background: var(--bg); padding: 0.6rem 0; border-top: 1px solid var(--border);
+  position: sticky; bottom: var(--pinboard-inset, 0px); z-index: 1;
+  background: var(--bg); padding: 0.6rem 0; border-top: 1px solid var(--border);
   display: flex; gap: 0.8rem; align-items: center; flex-wrap: wrap; margin-top: 1rem;
 }
 #save-status.error, .save-status.error { color: var(--error); }

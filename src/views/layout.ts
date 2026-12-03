@@ -5,12 +5,13 @@ export interface LayoutOpts {
   bookTitle: string;
   body: SafeHtml;
   editor?: boolean; // load editor assets
+  pinboard?: boolean;
   editorLoginHref?: string;
   foldDrafts?: boolean;
   description?: string;
 }
 
-const ASSET_VERSION = "22"; // bump when public/static files change, so browsers fetch the new ones
+const ASSET_VERSION = "24"; // bump when public/static files change, so browsers fetch the new ones
 
 export function layout(o: LayoutOpts): string {
   return "<!doctype html>\n" + html`<html lang="en">
@@ -26,7 +27,7 @@ ${o.editor ? html`<link rel="stylesheet" href="/static/editor.css?v=${ASSET_VERS
 <script src="/static/knowl.js?v=${ASSET_VERSION}" defer></script>
 <script src="/static/proofparts.js?v=${ASSET_VERSION}" defer></script>
 <script src="/static/tikzcd.js?v=${ASSET_VERSION}" defer></script>
-${!o.editor ? html`<script type="module" src="/static/pinboard.js?v=${ASSET_VERSION}"></script>` : ""}
+${(o.pinboard ?? !o.editor) ? html`<script type="module" src="/static/pinboard.js?v=${ASSET_VERSION}"></script>` : ""}
 ${o.editor ? html`<script src="/static/editor.js?v=${ASSET_VERSION}" defer></script>` : ""}
 </head>
 <body class="${[o.editor ? "editor-mode" : "", o.foldDrafts === false ? "drafts-unfolded" : ""].filter(Boolean).join(" ")}">

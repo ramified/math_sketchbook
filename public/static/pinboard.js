@@ -2,10 +2,14 @@ const core = await import("./pinboard-core.js" + new URL(import.meta.url).search
 
 const STORAGE_KEY = "pinboard:v1";
 const RESULT = "article.result[data-tag]";
-const SKIP = "button, .pin-btn, .knowl-box, .part-picker, .qed";
+const SKIP = "button, .knowl-box, .part-picker, .qed, .reading-controls, .reading-status, .reading-warnings, form, textarea, .remark-form, .remarks-panel, script";
 const PIN = '<svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M16 3H8v2l1 1v5l-3 3v2h5v5l1 1 1-1v-5h5v-2l-3-3V6l1-1z"/></svg>';
 
 const main = document.querySelector("main");
+const editor = document.body.classList.contains("editor-mode");
+const pinResult = main.querySelector("[data-pin-result]");
+const editorLabel = main.querySelector("[data-pin-label]");
+const publicUrl = main.querySelector("#edit-form")?.dataset.publicUrl;
 const buttonKeys = new WeakMap();
 
 function resultContent(article) {
@@ -76,11 +80,16 @@ function toMarkdown(node) {
 function cleanClone(el) {
   const clone = el.cloneNode(true);
   clone.querySelectorAll(SKIP).forEach((node) => node.remove());
-  clone.querySelectorAll(".proof-part, div.pin-host").forEach((node) => node.replaceWith(...node.childNodes));
-  for (const node of [clone, ...clone.querySelectorAll("[hidden], [id], .pin-host, .knowl-open, .part-link")]) {
+  clone.querySelectorAll(".proof-part, .pin-formula-wrap, .reading-block, .reading-view, .reading-rendered")
+    .forEach((node) => node.replaceWith(...node.childNodes));
+  for (const node of [clone, ...clone.querySelectorAll("[hidden], [id], .pin-host, .knowl-open, .part-link, .remark-highlight, .remark-highlight-parked")]) {
     node.removeAttribute("hidden");
     node.removeAttribute("id");
     node.classList.remove("pin-host");
+    if (node.matches(".remark-highlight, .remark-highlight-parked")) {
+      node.classList.remove("remark-highlight", "remark-highlight-parked");
+      node.removeAttribute("title");
+    }
     if (node.classList.contains("knowl-open")) {
       node.classList.remove("knowl-open");
       node.setAttribute("aria-expanded", "false");
@@ -123,16 +132,16 @@ function resultSnapshot(clone) {
   };
 }
 
-function snapshot(el, kind, result, tag, key) {
-  const item = { key, kind, tag, href: tag ? "/tag/" + tag : location.pathname };
+function snapshot(el, kind, result, tag, key, href) {
+  const item = { key, kind, tag, href };
   const clone = cleanClone(el);
   if (kind === "result") return { ...item, ...resultSnapshot(clone) };
 
   const prefix = (kind === "formula" ? "Formula" : "Figure") +
-    (result && el.closest(".proof") ? " in the proof of " : " in ");
+    (tag && el.closest(".proof, .proof-edit") ? " in the proof of " : " in ");
   const title = result
     ? resultContent(result).querySelector(":scope > .result-head .result-label")
-    : main.querySelector("h1");
+    : editorLabel ?? main.querySelector("h1");
   const heading = title && cleanClone(title);
   heading?.querySelectorAll(".tag-link").forEach((link) => link.remove());
   heading?.querySelectorAll("a").forEach((a) => a.replaceWith(...a.childNodes));
@@ -147,13 +156,16 @@ function snapshot(el, kind, result, tag, key) {
 
 function addPin(el, kind) {
   const result = el.closest(RESULT);
-  const tag = result?.dataset.tag ?? null;
+  const tag = result?.dataset.tag ?? pinResult?.dataset.pinResult ?? null;
+  const introTag = el.closest(".reading-block")?.dataset.pinTag;
+  const pagePath = (introTag ? "/tag/" + introTag : publicUrl) ?? location.pathname;
+  const href = tag ? "/tag/" + tag : pagePath;
   const head = kind === "result" ? resultContent(el).querySelector(":scope > .result-head") : null;
   const img = kind === "figure" ? el.querySelector("img[src]") : null;
   if ((kind === "result" && !head) || (kind === "figure" && !img)) return;
 
   const key = kind === "result" ? "r:" + tag : kind === "figure" ? "g:" + img.getAttribute("src")
-    : "f:" + (tag ?? location.pathname) + ":" + texOf(el);
+    : "f:" + (tag ?? pagePath) + ":" + texOf(el);
 
   let host = head ?? el;
   const tagLink = head?.querySelector(":scope > .tag-link");
@@ -163,27 +175,62 @@ function addPin(el, kind) {
     tagLink.before(host);
     host.append(tagLink);
   }
-  if (kind === "formula") {
+  if (kind === "formula" && !editor) {
     host = document.createElement("div");
+    host.className = "pin-formula-wrap";
     el.before(host);
     host.append(el);
   }
   if (kind !== "result") host.classList.add("pin-host");
   el.dataset.pinDone = "1";
+  addButton(host, key, () => snapshot(el, kind, result, tag, key, href));
+}
 
+function addButton(host, key, makeSnapshot) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "pin-btn";
   button.innerHTML = PIN;
   buttonKeys.set(button, key);
   syncButton(button, state.items.some((item) => item.key === key));
-  button.addEventListener("click", () => update((current) => {
-    if (current.items.some((item) => item.key === key)) {
-      return { ...current, items: current.items.filter((item) => item.key !== key) };
+  button.addEventListener("click", async () => {
+    refresh();
+    if (state.items.some((item) => item.key === key)) {
+      update((current) => ({ ...current, items: current.items.filter((item) => item.key !== key) }));
+      return;
     }
-    return { ...current, items: [...current.items, snapshot(el, kind, result, tag, key)], open: true };
-  }));
+    try {
+      let item = makeSnapshot();
+      if (item instanceof Promise) {
+        button.disabled = true;
+        item = await item;
+      }
+      update((current) => current.items.some((pin) => pin.key === key)
+        ? { ...current, open: true }
+        : { ...current, items: [...current.items, item], open: true });
+    } catch (error) {
+      alert(error.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
   host.append(button);
+}
+
+function addEditorResultPin() {
+  if (!pinResult) return;
+  const tag = pinResult.dataset.pinResult;
+  const key = "r:" + tag;
+  const href = "/tag/" + tag;
+  addButton(pinResult, key, async () => {
+    const response = await fetch(href, { headers: { Accept: "text/html" } });
+    if (!response.ok) throw new Error("Could not pin the saved result. Its public page is unavailable.");
+    const page = new DOMParser().parseFromString(await response.text(), "text/html");
+    const article = page.getElementById(tag);
+    if (!article?.matches(RESULT)) throw new Error("Could not find the saved result on its public page.");
+    const result = document.importNode(article, true);
+    return snapshot(result, "result", result, tag, key, href);
+  });
 }
 
 function syncButton(button, pinned) {
@@ -193,11 +240,15 @@ function syncButton(button, pinned) {
 }
 
 function scan() {
-  main.querySelectorAll(RESULT + ":not([data-pin-done])").forEach((el) => addPin(el, "result"));
+  const resultScope = editor ? main.querySelector(".whole-section") : main;
+  resultScope?.querySelectorAll(RESULT + ":not([data-pin-done])").forEach((el) => addPin(el, "result"));
+  const rendered = (el) => !editor || el.closest(".preview, .reading-rendered");
   main.querySelectorAll(".math-display:not([data-pin-done])").forEach((el) => {
-    if (el.querySelector(".katex-display")) addPin(el, "formula");
+    if (rendered(el) && el.querySelector(".katex-display")) addPin(el, "formula");
   });
-  main.querySelectorAll("figure.tex-figure:not([data-pin-done])").forEach((el) => addPin(el, "figure"));
+  main.querySelectorAll("figure.tex-figure:not([data-pin-done])").forEach((el) => {
+    if (rendered(el)) addPin(el, "figure");
+  });
 }
 
 const board = document.createElement("aside");
@@ -282,7 +333,7 @@ function cardFor(item) {
   link.href = item.href;
   link.innerHTML = item.labelHtml;
   link.addEventListener("click", (event) => {
-    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    if (editor || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     const tag = cardEntries.get(item.key)?.item.tag;
     const target = tag && document.getElementById(tag);
     if (!target?.getClientRects().length) return;
@@ -433,12 +484,17 @@ window.addEventListener("storage", (event) => {
 
 refresh();
 scan();
+addEditorResultPin();
 let queued = false;
-new MutationObserver(() => {
+const scanOptions = { childList: true, subtree: true };
+const observer = new MutationObserver(() => {
   if (queued) return;
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
+    observer.disconnect();
     scan();
+    observer.observe(main, scanOptions);
   });
-}).observe(main, { childList: true, subtree: true });
+});
+observer.observe(main, scanOptions);

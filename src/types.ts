@@ -67,6 +67,13 @@ export interface Remark extends RemarkRow {
   messages: RemarkMessage[];
 }
 
+export interface RenderedRemark extends Remark {
+  target_label: string;
+  target_href: string;
+  target_anchor: string;
+  messages: (RemarkMessage & { body_html: string })[];
+}
+
 export const UNDERSTANDING_LEVELS = ["unclear", "partial", "clear"] as const;
 export type UnderstandingLevel = (typeof UNDERSTANDING_LEVELS)[number];
 export const UNDERSTANDING_LABELS: Record<UnderstandingLevel, string> = {

@@ -229,10 +229,15 @@ li > .knowl-box { margin-left: 0; }
 .pin-host > .pin-btn { position: absolute; top: 0; right: 0; }
 /* the tag link and the pin wrap together */
 .pin-tagwrap { margin-left: auto; display: inline-flex; align-items: baseline; gap: 0.3rem; }
+/* in an unfolded result heading the pin hangs in the margin, so it never moves the tag to a new line */
+header.result-head:has(> .pin-tagwrap) { flex-wrap: nowrap; }
+header.result-head > .pin-tagwrap { position: relative; flex: none; }
+header.result-head > .pin-tagwrap > .pin-btn { position: absolute; left: 100%; top: 50%; transform: translateY(-50%); padding: 0.2em 0; }
 @media (hover: none) {
   .pin-btn { opacity: 0.5; }
 }
 .pin-host:hover > .pin-btn, .pin-host:focus-within > .pin-btn,
+.editor-mode .pin-tagwrap > .pin-btn,
 .result:is(:hover, :focus-within) > .result-head .pin-btn,
 .result:is(:hover, :focus-within) > .draft-result > .result-head .pin-btn { opacity: 1; }
 .pin-btn[aria-pressed="true"] { opacity: 1; color: var(--accent); }
@@ -311,9 +316,11 @@ body.pinboard-open { padding-bottom: 40vh; }
   font: 0.9rem system-ui, sans-serif;
 }
 .pin-tab > span { margin-left: 0.3rem; }
+.editor-mode .pin-tab { bottom: calc(0.75rem + var(--save-bar-height, 0px)); }
 
 @media (width < 72rem) {
   html:has(body.pinboard-open) { scroll-padding-bottom: 40vh; }
+  body.editor-mode.pinboard-open { --pinboard-inset: 40vh; }
   .pinboard textarea { max-height: calc(3lh + 0.6rem + 2px); }
 }
 

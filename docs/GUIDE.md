@@ -170,8 +170,8 @@ block and every proof marked **Not yet understood** starts collapsed while draft
   Connecting arrows support `rounded corners` (4pt by default) and `to path={…}` with `--`, `|-`, `-|`, start/target anchors, shifts and `\tikztonodes` for labels.
   Other TikZ options, missing arrow endpoints and additional math in the same display show the source and an editor
   warning. `tikzpicture` and `xy` are shown as source. Simple `CD` diagrams also work.
-- **Not supported yet:** `\label` / `\eqref` for equations (`\label` is silently ignored) and `\ref` *inside*
-  math. Unsupported commands are shown in red, with a warning in the editor.
+- **References in math:** Use `\ref` or `\hyperref` inside `\text{...}`, `\textrm`, `\textit`, `\textbf`, or `\mbox`.
+- **Not supported yet:** `\label` / `\eqref` for equations (`\label` is silently ignored). Unsupported commands are shown in red, with a warning in the editor.
 
 ### Plans for later (the data model is already prepared)
 

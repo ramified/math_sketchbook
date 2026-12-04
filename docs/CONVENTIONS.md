@@ -23,7 +23,7 @@ Every new task spec must require following this file.
 - Open a long proof with an Idea paragraph, followed by short named steps. Use `\emph{(1)} \textbf{One sentence giving the idea of the step.}` followed by the details. Explain where each key hypothesis is used.
 - Keep each step on the main line of the argument. Link routine computations or bounds to unlisted lemmas from the words naming the operation they justify, such as differentiating under the integral. When iterating an operation, show the first few cases before the general formula.
 - State qualitative parameter conditions in general results and explain what they accomplish. Use explicit quantifiers for existence and dependence. Keep technical numerical estimates in unlisted lemmas and retain numerical constants in the main argument only when the statement forces them.
-- Write multistep estimates as aligned chains in `alignat*{2}` or `align*`, with brief justifications in a right column. If a proof uses several estimates, finish with a chain that combines them. For a delicate estimate, define all objects first and explain their choice. Give the estimate in a single `alignat*{2}` chain with (a), (b), etc. in a right column, then give one phrase per label with links to unlisted lemmas for longer justifications. Use a right column for these labels and keep displays within the roughly 680 px text column.
+- Write multistep estimates as aligned chains in `alignat*{2}` or `align*`, with brief justifications in a right column. If a proof uses several estimates, finish with a chain that combines them. For a delicate estimate, define all objects first and explain their choice. Give the estimate in a single `alignat*{2}` chain with one equality or inequality per row and its justification (e.g. `by \ref{TAG}`) in the right column of that row. Only when a justification is too long for the column, put (a), (b), etc. there and give one phrase per label below, with links to unlisted lemmas. Use a right column for these labels and keep displays within the roughly 680 px text column.
 - Put explanatory figures in the proof immediately after introducing the objects they depict. Use one SVG per panel, with each panel's function named in the text and in a centered TeX title above the SVG. Use inline fractions in panel titles so they wrap naturally. Proof `8JT2` and its linked lemmas `8JT3` and `8JT4` are models.
 - Before saving an edited statement or definition, check for phrases such as “since,” “because,” and “by Lemma,” and for parenthetical explanations. Put any justifications in proofs or linked unlisted lemmas.
 
@@ -45,21 +45,25 @@ Every new task spec must require following this file.
 
 ## Lessons from the editor's remarks (distilled 2026-12-01 from remarks #1–#52)
 
-The nightly remark run appends to this section. Last distilled through editor message id 120 (GRH book) and 22 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
-numbers are evidence, not required reading.
+The nightly remark run appends to this section. Last distilled through editor message id 120 (GRH book) and 117 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
+numbers are evidence, not required reading; "SP #n" is remark n of the Small problems book.
 
 - **Display the formula, do not describe it.** When a statement or definition specifies a quantity, write it as a
   displayed equation with every symbol defined, not as a sentence like "the sum over classes weighted by the inverse
-  order of the automorphism group". Prose is for what the formula means, after it. (#25, editor 2026-12-01)
+  order of the automorphism group". Prose is for what the formula means, after it. The same holds in proofs: name
+  each object by a symbol and argue with formulas, not with vague words such as "the quotient" (of what?) or "kill";
+  an unexplained equality or "in particular" with no visible reason will be questioned. (#25; SP #29, #41, #43, #51)
 - **Every term a bachelor student may not know gets an unlisted (hidden) definition linked from the term**, at its
   first use in a statement: Schwartz space, metaplectic group, automorphic form, genus, dual pair, real cutoff and so
   on. Never use private jargon such as "field-existence input", "chain-record input" or "archimedean parameter"
   without a definition. A hidden definition also lets the statement get shorter. (#13, #15, #19, #23, #26, #28,
-  #33, #34, #36, #37, #40, #41, #49)
+  #33, #34, #36, #37, #40, #41, #49; SP #23, #24)
+- **Define every symbol, including decorated variants.** If $u_c$ is defined, $u_{c,x}$ still needs its own
+  definition. Say which object an operator applies to (the degree of a bundle, not of its total space). (SP #26, #42)
 - **Motivation starts from what the reader already knows at that point of the book.** No forward references to later
   chapters or outside papers in a Motivation result. Before defining an auxiliary object (a weighted count, a gain),
   say in plain words what problem it solves in the estimate; the reader should know why it exists before reading
-  it. (#42, #43, #46, #47)
+  it. Introduce an object where it is first used, not sections earlier. (#42, #43, #46, #47; SP #36)
 - **Do not prove the trivial, do not compute the stupid.** Omit proofs of routine linear algebra and of evident
   inequalities or continuity. In a toy example that illustrates an idea, the content is the analogy; drop the
   calculation that only verifies it. (#1, #2, #44)
@@ -76,7 +80,11 @@ numbers are evidence, not required reading.
   for sequences. (#22, #32, #48)
 - **Draw it when a picture is cheap**: lattices, number lines of filtrations, theta coefficients as points on
   circles, growth of coefficients. Put objects to be compared in one coordinate system at the same scale, centre the
-  origin, and place larger objects higher in a filtration picture. (#10, #20, #24, #48)
+  origin, and place larger objects higher in a filtration picture. Show arrays of invariants in their usual shape
+  (e.g. Hodge numbers as a rhombus). (#10, #20, #24, #48; SP #24, #25)
+- **Draw diagrams, not ker/coker prose.** Give commutative squares and short exact sequences as `tikzcd` diagrams.
+  Show a long exact sequence in full, one row per degree with higher cohomology above lower and the connecting map
+  going up, then say which maps are isomorphisms or zero and which spaces they are. (SP #27, #28, #34, #35, #37, #38)
 - **Give abstract objects a concrete model**: e.g. state $M(\mathcal G)\cong\mathbb C^{|\mathcal G|}$ as vector
   spaces instead of describing pointwise operations; say which space ($V$ or $V_\sigma$) an object lives in. (#12, #31)
 - **Keep an order once chosen**: if generators or variables were listed as $w,n,m$, keep that order everywhere. (#29)
@@ -88,8 +96,24 @@ numbers are evidence, not required reading.
 - **Give maps and bijections as displays**: domain, codomain, then the formula on the next line; write a bijection as
   $A\longleftrightarrow B$ with its map below. Name the objects (line bundles, sections) in formulas. (Small problems, 2026-12-02)
 - **Do not use the source being learned as a proof.** Write the proof. For any other cited theorem that carries a step,
-  state it and sketch why it is true. (Small problems, 2026-12-02)
-- **Split the key step** into separate lemmas with a short motivation and named proof steps. (Small problems, 2026-12-02)
+  state it and sketch why it is true. A direct proof replaces a citation only as a proof: keep the source in the
+  result's title, e.g. `Lemma (General members of a family) [Author, Proposition 2.12(b)]`. If one result cites two
+  sources for two different claims, split it. (Small problems, 2026-12-02; SP #18, #19)
+- **Split the key step** into separate lemmas with a short motivation and named proof steps. If one proof part needs
+  several steps, or one part is much harder than the other, give it its own lemma. (Small problems, 2026-12-02; SP #40)
+- **Prove "if and only if" in two marked parts**, $\Leftarrow$ and $\Rightarrow$, the easier one first. Open each part
+  by saying what is assumed and what must be shown. (SP #30)
+- **Proof labels match statement labels**: parts (i), (ii) in the statement are proved under \emph{(i)}, \emph{(ii)},
+  never under (1), (2); named steps inside a part use a different style. (SP #50)
+- **One equality per row** in an aligned chain, each justified in the right column of its own row, e.g.
+  `&&\qquad\text{by \ref{TAG}(iii)}`. Do not list the justifications as (a), (b), ... below the display unless one
+  is too long for the column. (SP #46, #49)
 - **Use the most elementary definition**, without machinery the proof never needs. Say explicitly when a formula is a
-  definition, and whether a chosen object is unique. Reserve familiar symbols for their usual meaning. (Small problems, 2026-12-02)
-- **For a new space, give its basic invariants** (for a surface: Hodge numbers, Picard group, intersection matrix). (Small problems, 2026-12-02)
+  definition, and whether a chosen object is unique. Reserve familiar symbols for their usual meaning and use the
+  field's standard ones: $\operatorname{AJ}$ for the Abel–Jacobi map, $\mathcal L$ for a line bundle. Never swap
+  $\phi$ and $\varphi$. Avoid jargon the editor dislikes: say "Hodge numbers", never "Hodge diamond".
+  (Small problems, 2026-12-02; SP #13, #22, #23, #24, #32)
+- **For a new space, give its basic invariants** (for a surface: Hodge numbers, Picard group, intersection matrix,
+  Kodaira dimension). Say where each hypothesis of a theorem is used and whether the result fails without it.
+  (Small problems, 2026-12-02; SP #44, #47)
+- **When deleting or retagging a result, fix every reference to it**, and say so in the reply. (SP #5)

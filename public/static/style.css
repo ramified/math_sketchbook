@@ -90,7 +90,11 @@ pre { background: var(--code-bg); padding: 0.6rem; overflow-x: auto; border-radi
 .edit-toc .understanding-status:empty { display: none; }
 .understanding-toggle { margin: 0.5rem 0; }
 .edit-toc .toc-results { padding-left: 0.9rem; }
-.edit-toc .u-dot { flex: none; width: 0.55rem; height: 0.55rem; border-radius: 50%; align-self: center; background: #b8b8b8; }
+.edit-toc .u-dot { flex: none; width: 0.55rem; height: 0.55rem; border-radius: 50%; align-self: center; background: #b8b8b8;
+  border: 0; padding: 0; cursor: pointer; }
+.edit-toc .u-dot:hover { box-shadow: 0 0 0 2px #d6d6d6; }
+.edit-toc .u-dot:focus-visible { outline: 2px solid #4a7bd0; outline-offset: 2px; }
+.edit-toc .u-dot:disabled { cursor: wait; opacity: 0.6; }
 .edit-toc .u-dot[data-level="clear"] { background: #3a9d5d; }
 .edit-toc .u-dot[data-level="partial"] { background: #e0a526; }
 

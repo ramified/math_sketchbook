@@ -774,6 +774,17 @@
       toggle.setAttribute("aria-pressed", String(shown));
       toggle.textContent = shown ? "Done" : "Change understanding";
     });
+    // Clicking a dot cycles not yet (grey) -> partly (yellow) -> understood (green) -> not yet,
+    // by driving the row's select so the save logic below is shared.
+    const nextLevel = { unclear: "partial", partial: "clear", clear: "unclear" };
+    nav.addEventListener("click", (event) => {
+      const dot = event.target.closest(".u-dot");
+      if (!dot || dot.disabled) return;
+      const select = dot.closest("li")?.querySelector("select.mark-understanding[data-result]");
+      if (!select || select.disabled) return;
+      select.value = nextLevel[select.dataset.saved] ?? "partial";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
     nav.addEventListener("change", async (event) => {
       const select = event.target;
       if (!select.matches("select.mark-understanding") || !select.value) return;
@@ -785,7 +796,7 @@
         return;
       }
       const chapter = select.closest(".toc-chapter");
-      const controls = chapter.querySelectorAll(".mark-understanding");
+      const controls = chapter.querySelectorAll(".mark-understanding, .u-dot");
       const status = chapter.querySelector(".understanding-status");
       controls.forEach((control) => (control.disabled = true));
       status.textContent = "Saving…";
@@ -800,7 +811,9 @@
           const dot = field.closest("li")?.querySelector(".u-dot");
           if (dot) {
             dot.dataset.level = level;
-            dot.title = field.querySelector(`option[value="${level}"]`)?.text ?? "";
+            const label = field.querySelector(`option[value="${level}"]`)?.text ?? "";
+            dot.title = label + " (click to change)";
+            dot.setAttribute("aria-label", (dot.getAttribute("aria-label") ?? "").replace(/: [^:]*$/, ": " + label));
           }
         }
         if (container) select.value = "";

@@ -255,7 +255,7 @@ export function dashboardPage(ctx: Ctx, user: User): string {
     (s) => html`<li class="toc-section"><div class="toc-section-head"><span class="row-main"><span class="num">${s.number}</span> ${raw(titleHtml(ctx, s.title))} <a class="edit-link" href="/edit/section/${s.tag}">edit</a> ${readSectionLink(s.tag)}</span>
     ${markAll(s.tag, "section")}</div>
     <ul class="toc-results">${(ctx.book.resultsOf.get(s.id) ?? []).map(
-      (r) => html`<li><span class="u-dot" data-level="${r.understanding ?? "unclear"}" title="${UNDERSTANDING_LABELS[r.understanding ?? "unclear"]}"></span><span class="row-main"><a href="/edit/result/${r.tag}">${r.label}${r.title ? html` (${raw(titleHtml(ctx, r.title))})` : ""}</a> <code>${r.tag}</code>${r.hidden ? html` <em>(hidden)</em>` : ""}${r.listed ? "" : html` <em>(unlisted)</em>`}</span>
+      (r) => html`<li><button type="button" class="u-dot" data-level="${r.understanding ?? "unclear"}" title="${UNDERSTANDING_LABELS[r.understanding ?? "unclear"]} (click to change)" aria-label="Change understanding of ${r.label} (${r.tag}): ${UNDERSTANDING_LABELS[r.understanding ?? "unclear"]}"></button><span class="row-main"><a href="/edit/result/${r.tag}">${r.label}${r.title ? html` (${raw(titleHtml(ctx, r.title))})` : ""}</a> <code>${r.tag}</code>${r.hidden ? html` <em>(hidden)</em>` : ""}${r.listed ? "" : html` <em>(unlisted)</em>`}</span>
         <select class="mark-understanding" data-result="${r.tag}" data-saved="${r.understanding ?? "unclear"}" aria-label="Understanding for ${r.label} (${r.tag})">${options(understandingOptions, r.understanding ?? "unclear")}</select></li>`,
     )}</ul>
     <form class="inline-form" data-create="/api/edit/new-result">

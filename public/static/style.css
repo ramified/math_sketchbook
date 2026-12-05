@@ -129,7 +129,8 @@ pre { background: var(--code-bg); padding: 0.6rem; overflow-x: auto; border-radi
   text-decoration: none; border: 1px solid var(--border); border-radius: 3px; padding: 0 0.3em;
 }
 h1 .tag-link { vertical-align: middle; margin-left: 0.5rem; }
-.statement p:first-child, .proof-body p:first-child { margin-top: 0; }
+/* A paragraph inside an item-body block still follows the item’s heading paragraph. */
+.statement p:first-child:not(:where(.item-body-block > p)), .proof-body p:first-child { margin-top: 0; }
 .statement p:last-child { margin-bottom: 0; }
 
 .proof { margin: 0.7rem 0 0; }
@@ -166,6 +167,14 @@ details.proof > summary { cursor: pointer; }
 .part-picker button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .part-link { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 .part-link:hover, .part-link:focus-visible { color: var(--accent); }
+[data-statement-parts] strong.part-link { text-decoration: none; }
+[data-statement-parts] strong.part-link:is(:hover, :focus-visible) { text-decoration: underline dotted; }
+.item-body-block { display: contents; }
+[data-statement-parts] .item-body[hidden] { display: none; }
+[data-statement-parts] .item-more { margin-inline-start: 0.3em; color: var(--muted); }
+@media screen {
+  [data-statement-parts] .item-heading-paragraph:has(> strong[aria-expanded="false"]) { display: inline; margin: 0; }
+}
 .tex-figure { margin: 0.8rem 0; text-align: center; }
 .tex-figure img { max-width: 100%; height: auto; }
 .katex-display { margin: 0.4rem 0; }
@@ -177,6 +186,8 @@ details.proof > summary { cursor: pointer; }
 .math-error.display { display: block; white-space: pre-wrap; }
 .item-label { font-weight: 600; margin-left: -0.2em; }
 li.labeled { list-style: none; }
+/* keep an item's opening paragraph on the label's line: "(ii) The weighted sum. …" */
+li.labeled > .item-label + p { display: inline; margin: 0; }
 .footnote { font-size: 0.85em; color: var(--muted); }
 .smallcaps { font-variant: small-caps; }
 .center { text-align: center; }
@@ -341,5 +352,8 @@ body.pinboard-open { padding-bottom: 40vh; }
 
 @media print {
   .pinboard, .pin-tab, .pin-btn { display: none !important; }
+  [data-statement-parts] .item-body[hidden] { display: inline; }
+  [data-statement-parts] .item-body-block[hidden] { display: contents; }
+  [data-statement-parts] :is(.item-more, .statement-part-picker) { display: none; }
   body.pinboard-open { padding: 0; }
 }

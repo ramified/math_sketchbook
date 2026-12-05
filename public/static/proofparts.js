@@ -1,96 +1,261 @@
-// Proof parts: a proof whose paragraphs start with an emphasized label such as "(i)", "(ii)", ... (written as
-// \emph{(i)} at the start of a paragraph) gets a picker "All · (i) · (ii) · ..." that shows one part and hides the
-// others. Clicking "(ii)" in the statement's list jumps to that part of the proof. Works inside knowls too.
+// Statements with bold headings on labeled list items get an Overview, All, and a picker for individual parts.
+// Proof parts start with \emph{(i)}, \emph{(ii)}, etc. in separate paragraphs. The pickers stay in sync within
+// each result, and clicking a statement label jumps to its matching proof part. This also works inside knowls.
 (() => {
   "use strict";
   const LABEL_RE = /^\((?:[ivxlc]+|[a-z]|\d+)\)$/;
+  const RESULT = "article.result, .draft-result";
+  const OVERVIEW = Symbol("overview");
+  const statementPickers = new WeakMap();
+  const proofPickers = new WeakMap();
 
-  /** The part label if `el` is a paragraph starting with <em>(label)</em>, else null. */
+  function content(container) {
+    return container?.querySelector(":scope > .reading-block > .reading-view > .reading-rendered") ?? container;
+  }
+
+  function pickerFor(pickers, container) {
+    const root = content(container);
+    const picker = pickers.get(root);
+    return picker && root.contains(picker.element) ? picker : null;
+  }
+
+  function statementOf(result) {
+    return result?.querySelector(":scope > .statement");
+  }
+
+  function proofsOf(result) {
+    return result?.querySelectorAll(":scope > * > .proof-body") ?? [];
+  }
+
+  function select(statement, proofs, part) {
+    const statementPicker = pickerFor(statementPickers, statement);
+    if (statementPicker?.buttons.has(part)) statementPicker.show(part);
+    for (const body of proofs) {
+      const proofPicker = pickerFor(proofPickers, body);
+      if (proofPicker?.buttons.has(part)) proofPicker.show(part);
+    }
+  }
+
+  function makePicker(kind, labels, onSelect, updateParts) {
+    const element = document.createElement("div");
+    element.className = "part-picker";
+    if (kind === "statement") element.classList.add("statement-part-picker");
+    element.setAttribute("role", "group");
+    element.setAttribute("aria-label", "Show part of the " + kind);
+    const buttons = new Map();
+    for (const part of labels) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = part === OVERVIEW ? "Overview" : part ?? "All";
+      if (typeof part === "string") button.dataset.part = part;
+      button.addEventListener("click", () => onSelect(part));
+      element.append(button);
+      buttons.set(part, button);
+    }
+    return {
+      element,
+      buttons,
+      show(part) {
+        updateParts(part);
+        for (const [label, button] of buttons) button.setAttribute("aria-pressed", String(label === part));
+      },
+    };
+  }
+
+  function nextContent(node) {
+    while (node?.nodeType === Node.TEXT_NODE && !node.textContent.trim()) node = node.nextSibling;
+    return node;
+  }
+
+  function bindControl(element, activate) {
+    element.addEventListener("click", activate);
+    element.addEventListener("keydown", (event) => {
+      if (event.target !== element || (event.key !== "Enter" && event.key !== " ")) return;
+      event.preventDefault();
+      activate(event);
+    });
+  }
+
+  function statementItems(list) {
+    const items = [];
+    for (const item of list.querySelectorAll(":scope > li.labeled")) {
+      const link = item.querySelector(":scope > span.item-label");
+      const start = nextContent(link?.nextSibling);
+      const paragraph = start?.nodeName === "P" ? start : null;
+      const heading = paragraph ? nextContent(paragraph.firstChild) : start;
+      const label = link?.textContent.trim();
+      if (!label || heading?.nodeName !== "STRONG") return [];
+      items.push({ link, label, heading, paragraph });
+    }
+    return items;
+  }
+
+  function wrapFollowing(node, wrapper) {
+    while (node.nextSibling) wrapper.append(node.nextSibling);
+    node.after(wrapper);
+    return wrapper;
+  }
+
+  function enhanceStatement(statement) {
+    if (statement.dataset.statementParts && pickerFor(statementPickers, statement)) return;
+    const root = content(statement);
+    const parent = statement.parentElement;
+    const result = parent?.matches(RESULT) ? parent : null;
+    const knowl = statement.closest(".knowl-box");
+    for (const list of root.querySelectorAll("ul, ol")) {
+      if (root.contains(list.closest("li")) || list.closest(".statement") !== statement ||
+          list.closest(".knowl-box") !== knowl) continue;
+      const items = statementItems(list);
+      const labels = items.map(({ label }) => label);
+      if (labels.length < 2 || new Set(labels).size !== labels.length) continue;
+
+      let selected;
+      const choose = (part) => select(statement, proofsOf(result), part);
+      for (const item of items) {
+        const { heading, label, paragraph } = item;
+        const body = document.createElement("span");
+        body.className = "item-body";
+        item.bodies = [wrapFollowing(heading, body)];
+        if (paragraph) {
+          paragraph.classList.add("item-heading-paragraph");
+          if (nextContent(paragraph.nextSibling)) {
+            const blocks = document.createElement("div");
+            blocks.className = "item-body item-body-block";
+            item.bodies.push(wrapFollowing(paragraph, blocks));
+          }
+        }
+        const more = document.createElement("span");
+        more.className = "item-more";
+        more.setAttribute("aria-hidden", "true");
+        more.textContent = "…";
+        heading.after(more);
+        heading.classList.add("part-link");
+        heading.setAttribute("role", "button");
+        heading.tabIndex = 0;
+        bindControl(heading, (event) => {
+          if (event.repeat) return;
+          const interactive = event.target.closest("a, button, .knowl-box");
+          if (interactive && heading.contains(interactive)) return;
+          choose(selected === label ? OVERVIEW : label);
+        });
+        item.more = more;
+      }
+
+      const picker = makePicker("statement", [OVERVIEW, null, ...labels], choose, (part) => {
+        selected = part;
+        for (const { label, heading, bodies, more } of items) {
+          const expanded = part === null || part === label;
+          for (const body of bodies) body.hidden = !expanded;
+          more.hidden = expanded;
+          heading.setAttribute("aria-expanded", String(expanded));
+        }
+      });
+      picker.links = new Set(items.map(({ link }) => link));
+      statement.dataset.statementParts = "1";
+      statementPickers.set(root, picker);
+      list.before(picker.element);
+      picker.show(statement.closest(".whole-section") && !knowl ? null : OVERVIEW);
+      return;
+    }
+    delete statement.dataset.statementParts;
+  }
+
   function partLabel(el) {
     if (el.tagName !== "P") return null;
-    let first = el.firstChild;
-    while (first && first.nodeType === Node.TEXT_NODE && !first.textContent.trim()) first = first.nextSibling;
-    if (!first || first.nodeType !== Node.ELEMENT_NODE || first.tagName !== "EM") return null;
-    const t = first.textContent.trim();
-    return LABEL_RE.test(t) ? t : null;
+    const first = nextContent(el.firstChild);
+    if (first?.nodeName !== "EM") return null;
+    const label = first.textContent.trim();
+    return LABEL_RE.test(label) ? label : null;
   }
 
-  function show(body, label) {
-    body.querySelectorAll(":scope > .proof-part").forEach((p) => {
-      p.hidden = label !== null && p.dataset.part !== label;
-    });
-    body.querySelectorAll(":scope > .part-picker button").forEach((b) => {
-      const on = (b.dataset.part || null) === label;
-      b.setAttribute("aria-pressed", on ? "true" : "false");
-    });
-  }
-
-  function enhance(body) {
-    if (body.dataset.partsDone) return;
-    body.dataset.partsDone = "1";
-    const kids = [...body.children];
+  function enhanceProof(body) {
+    const root = content(body);
+    const parent = body.parentElement?.parentElement;
+    const result = parent?.matches(RESULT) ? parent : null;
+    const existing = pickerFor(proofPickers, body);
+    // The editor wraps editable proofs. Keep their existing layout unless the statement has a picker.
+    if (root !== body && !pickerFor(statementPickers, statementOf(result))) {
+      if (existing) {
+        existing.element.remove();
+        root.querySelectorAll(":scope > .proof-part").forEach((group) => group.replaceWith(...group.childNodes));
+        proofPickers.delete(root);
+      }
+      return;
+    }
+    if (existing) return;
+    const kids = [...root.children];
     const marks = kids.map(partLabel);
     const labels = marks.filter(Boolean);
     if (labels.length < 2 || new Set(labels).size !== labels.length) return;
 
-    let group = null;
-    for (let i = 0; i < kids.length; i++) {
-      const el = kids[i];
+    const groups = new Map();
+    let group;
+    for (const [index, el] of kids.entries()) {
       if (el.classList.contains("qed")) continue;
-      if (marks[i]) {
+      const label = marks[index];
+      if (label) {
         group = document.createElement("div");
         group.className = "proof-part";
-        group.dataset.part = marks[i];
+        group.dataset.part = label;
+        groups.set(label, group);
         el.before(group);
       }
-      if (group) group.appendChild(el);
+      if (group) group.append(el);
     }
 
-    const picker = document.createElement("div");
-    picker.className = "part-picker";
-    picker.setAttribute("role", "group");
-    picker.setAttribute("aria-label", "Show part of the proof");
-    const mk = (text, part) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.textContent = text;
-      if (part) b.dataset.part = part;
-      b.addEventListener("click", () => show(body, part || null));
-      picker.appendChild(b);
-    };
-    mk("All", null);
-    labels.forEach((l) => mk(l, l));
-    body.prepend(picker);
-    show(body, null);
-
-    // Statement labels (i), (ii), ... jump to the matching part.
-    const result = body.parentElement.parentElement;
-    if (!result?.matches("article.result, .draft-result")) return;
-    result.querySelectorAll(":scope > .statement li.labeled > .item-label").forEach((lab) => {
-      const l = lab.textContent.trim();
-      if (!labels.includes(l) || lab.dataset.partLink) return;
-      lab.dataset.partLink = "1";
-      lab.classList.add("part-link");
-      lab.setAttribute("role", "button");
-      lab.setAttribute("tabindex", "0");
-      lab.title = "Show the proof of " + l;
-      const go = () => {
-        const details = body.closest("details");
-        if (details) details.open = true;
-        show(body, l);
-        body.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      };
-      lab.addEventListener("click", go);
-      lab.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          go();
-        }
-      });
+    const picker = makePicker("proof", [null, ...labels], (part) => select(statementOf(result), [body], part), (part) => {
+      for (const [label, group] of groups) group.hidden = part !== null && label !== part;
     });
+    root.prepend(picker.element);
+    proofPickers.set(root, picker);
+    picker.show(null);
   }
 
-  const scan = () => document.querySelectorAll(".proof-body:not([data-parts-done])").forEach(enhance);
+  function wireLabels(statement) {
+    const parent = statement.parentElement;
+    const result = parent?.matches(RESULT) ? parent : null;
+    const findProof = (label) => [...proofsOf(result)].find((body) => pickerFor(proofPickers, body)?.buttons.has(label));
+    const statementPicker = pickerFor(statementPickers, statement);
+    const knowl = statement.closest(".knowl-box");
+    for (const link of statement.querySelectorAll("li.labeled > .item-label")) {
+      if (link.closest(".statement") !== statement || link.closest(".knowl-box") !== knowl) continue;
+      const label = link.textContent.trim();
+      const proof = findProof(label);
+      const selectable = statementPicker?.links.has(link);
+      if (!proof && !selectable) {
+        if (link.dataset.partLink) {
+          link.classList.remove("part-link");
+          for (const attr of ["role", "tabindex", "title"]) link.removeAttribute(attr);
+        }
+        continue;
+      }
+      link.classList.add("part-link");
+      link.setAttribute("role", "button");
+      link.tabIndex = 0;
+      link.title = proof ? "Show the proof of " + label : "Show statement part " + label;
+      if (link.dataset.partLink) continue;
+      link.dataset.partLink = "1";
+      bindControl(link, () => {
+        if (!link.classList.contains("part-link")) return;
+        const part = link.textContent.trim();
+        const proof = findProof(part);
+        const selectable = pickerFor(statementPickers, statement)?.links.has(link);
+        select(selectable ? statement : null, selectable ? proofsOf(result) : proof ? [proof] : [], part);
+        if (proof) {
+          const details = proof.closest("details");
+          if (details) details.open = true;
+          proof.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+      });
+    }
+  }
+
+  const scan = () => {
+    const statements = document.querySelectorAll(".statement");
+    statements.forEach(enhanceStatement);
+    document.querySelectorAll(".proof-body").forEach(enhanceProof);
+    statements.forEach(wireLabels);
+  };
   document.addEventListener("DOMContentLoaded", scan);
   let queued = false;
   new MutationObserver(() => {

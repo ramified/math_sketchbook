@@ -149,6 +149,9 @@ block and every proof marked **Not yet understood** starts collapsed while draft
 - **Text:** paragraphs (blank line), `\emph`, `\textbf`, `\textit`, `\texttt`, `\textsc`, `itemize` / `enumerate` /
   `description` with `\item` or `\item[(a)]`, `quote`, `center`, `\\`, `~`, ` `` '' `, `--`, `---`, `\S`, `\ldots`,
   `\url`, `\href`, `\footnote`, accents such as `\'e`. Unicode such as `é` or `ő` works too.
+- **Statement parts.** Start each labeled item with a short bold heading ending in a period, as in
+  `\item[(i)] \textbf{Self-intersections and the special fibre.}`. The statement picker shows the headings in
+  **Overview** and lets readers open one part or **All**. Selecting a part also selects the matching proof part.
 - **References:** `\ref{TAG}` or `\ref{alias}` for a result, section or chapter. Several at once with `\ref{A,B}`.
   `\hyperref[TAG or alias]{words}` links your own words instead of printing "Lemma 1.2.3"; math is allowed in the
   words. A plain `\ref` to an unlisted result shows its title.

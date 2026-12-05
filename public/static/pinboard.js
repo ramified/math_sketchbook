@@ -2,7 +2,7 @@ const core = await import("./pinboard-core.js" + new URL(import.meta.url).search
 
 const STORAGE_KEY = "pinboard:v1";
 const RESULT = "article.result[data-tag]";
-const SKIP = "button, .knowl-box, .part-picker, .qed, .reading-controls, .reading-status, .reading-warnings, form, textarea, .remark-form, .remarks-panel, script";
+const SKIP = "button, .knowl-box, .part-picker, .item-more, .qed, .reading-controls, .reading-status, .reading-warnings, form, textarea, .remark-form, .remarks-panel, script";
 const PIN = '<svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M16 3H8v2l1 1v5l-3 3v2h5v5l1 1 1-1v-5h5v-2l-3-3V6l1-1z"/></svg>';
 
 const main = document.querySelector("main");

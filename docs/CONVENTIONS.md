@@ -45,7 +45,7 @@ Every new task spec must require following this file.
 
 ## Lessons from the editor's remarks (distilled 2026-12-01 from remarks #1–#52)
 
-The nightly remark run appends to this section. Last distilled through editor message id 120 (GRH book) and 117 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
+The nightly remark run appends to this section. Last distilled through editor message id 120 (GRH book) and 129 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
 numbers are evidence, not required reading; "SP #n" is remark n of the Small problems book.
 
 - **Display the formula, do not describe it.** When a statement or definition specifies a quantity, write it as a
@@ -86,7 +86,10 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   Show a long exact sequence in full, one row per degree with higher cohomology above lower and the connecting map
   going up, then say which maps are isomorphisms or zero and which spaces they are. (SP #27, #28, #34, #35, #37, #38)
 - **Give abstract objects a concrete model**: e.g. state $M(\mathcal G)\cong\mathbb C^{|\mathcal G|}$ as vector
-  spaces instead of describing pointwise operations; say which space ($V$ or $V_\sigma$) an object lives in. (#12, #31)
+  spaces instead of describing pointwise operations; say which space ($V$ or $V_\sigma$) an object lives in. Prefer
+  a natural, intrinsic description over one that depends on a choice that need not exist, and say what the object
+  restricts to on a simple piece (e.g. on a fibre). To identify two objects, prove the isomorphism directly (show
+  their "difference" is trivial) rather than only matching invariants. (#12, #31; SP #53, #56)
 - **Keep an order once chosen**: if generators or variables were listed as $w,n,m$, keep that order everywhere. (#29)
 - **No unexplained numbers in a black box**: state the hypothesis in its natural generality (a fixed $a>0$ with
   $Y^{1-a}\le x\le Y^{1+a}$) rather than with magic constants. Flag a technical bound as technical in its first
@@ -96,7 +99,9 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
 - **Give maps and bijections as displays**: domain, codomain, then the formula on the next line; write a bijection as
   $A\longleftrightarrow B$ with its map below. Name the objects (line bundles, sections) in formulas. (Small problems, 2026-12-02)
 - **Do not use the source being learned as a proof.** Write the proof. For any other cited theorem that carries a step,
-  state it and sketch why it is true. A direct proof replaces a citation only as a proof: keep the source in the
+  state it and sketch why it is true. Never use a standard theorem silently (a rigidity or seesaw argument, a
+  descent result, a general degree formula): name it, state it and cite a precise reference where it is used, and
+  list the general facts behind a chain of equalities one by one. A direct proof replaces a citation only as a proof: keep the source in the
   result's title, e.g. `Lemma (General members of a family) [Author, Proposition 2.12(b)]`. If one result cites two
   sources for two different claims, split it. (Small problems, 2026-12-02; SP #18, #19)
 - **Split the key step** into separate lemmas with a short motivation and named proof steps. If one proof part needs
@@ -104,15 +109,17 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
 - **Prove "if and only if" in two marked parts**, $\Leftarrow$ and $\Rightarrow$, the easier one first. Open each part
   by saying what is assumed and what must be shown. (SP #30)
 - **Proof labels match statement labels**: parts (i), (ii) in the statement are proved under \emph{(i)}, \emph{(ii)},
-  never under (1), (2); named steps inside a part use a different style. (SP #50)
+  never under (1), (2); named steps inside a part use a different style. A statement with several formulas gets one
+  proof paragraph per formula. (SP #50, #54)
 - **One equality per row** in an aligned chain, each justified in the right column of its own row, e.g.
   `&&\qquad\text{by \ref{TAG}(iii)}`. Do not list the justifications as (a), (b), ... below the display unless one
   is too long for the column. (SP #46, #49)
 - **Use the most elementary definition**, without machinery the proof never needs. Say explicitly when a formula is a
   definition, and whether a chosen object is unique. Reserve familiar symbols for their usual meaning and use the
-  field's standard ones: $\operatorname{AJ}$ for the Abel–Jacobi map, $\mathcal L$ for a line bundle. Never swap
+  field's standard ones: $\operatorname{AJ}$ for the Abel–Jacobi map, $\mathcal L$ for a line bundle, and write
+  every sheaf or bundle in the same style (calligraphic $\mathcal V$, not plain $V$, next to $\mathcal L$). Never swap
   $\phi$ and $\varphi$. Avoid jargon the editor dislikes: say "Hodge numbers", never "Hodge diamond".
-  (Small problems, 2026-12-02; SP #13, #22, #23, #24, #32)
+  (Small problems, 2026-12-02; SP #13, #22, #23, #24, #32, #52)
 - **For a new space, give its basic invariants** (for a surface: Hodge numbers, Picard group, intersection matrix,
   Kodaira dimension). Say where each hypothesis of a theorem is used and whether the result fails without it.
   (Small problems, 2026-12-02; SP #44, #47)

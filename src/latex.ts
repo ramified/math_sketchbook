@@ -10,13 +10,13 @@
 
 import { getParser } from "@unified-latex/unified-latex-util-parse";
 import katex from "katex";
+import { renderTikzcd } from "./tikzcd.ts";
 
 export const REF_OPEN = "";
 export const REF_CLOSE = "";
 export const REF_SEP = "";
 const PUA_RE =/[-]/g;
 const REF_TARGET_RE = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,63}$/;
-const parser = getParser({ environments: { unclear: { signature: "o" } } });
 
 export interface Warning {
   line?: number;
@@ -54,7 +54,26 @@ const MATH_ENVS = new Set([
   "equation", "equation*", "align", "align*", "gather", "gather*", "multline", "multline*",
   "alignat", "alignat*", "flalign", "flalign*", "CD", "eqnarray", "eqnarray*", "displaymath", "math",
 ]);
-const DIAGRAM_ENVS = new Set(["tikzcd", "tikzpicture", "xy"]);
+// KaTeX parses the math itself. Disable unified-latex's math reparse for these constructs:
+// it can rebase descendant positions to the start of the argument or environment.
+const parser = getParser({
+  environments: {
+    ...Object.fromEntries([
+      ...MATH_ENVS, "aligned", "split", "subarray", "smallmatrix", "cases", "dcases", "rcases", "drcases",
+      ...["matrix", "pmatrix", "bmatrix", "Bmatrix", "vmatrix", "Vmatrix"].flatMap(name => [name, name + "*"]),
+    ].map(name => [name, {}])),
+    unclear: { signature: "o" },
+  },
+  macros: {
+    sqrt: { signature: "o m" },
+    frac: { signature: "m m" },
+    ensuremath: { signature: "m" },
+    systeme: { signature: "s o o m" },
+    hbox: { signature: "m" },
+  },
+});
+const DIAGRAM_ENVS = new Set(["tikzpicture", "xy"]);
+const TIKZCD_WRAPPERS = new Set(["displaymath", "equation", "equation*"]);
 
 const SIMPLE_TEXT_MACROS: Record<string, string> = {
   S: "§", P: "¶", ldots: "…", dots: "…", textellipsis: "…",
@@ -75,6 +94,11 @@ const WRAP_MACROS: Record<string, [string, string]> = {
   footnote: ['<span class="footnote">(', ")</span>"],
 };
 const REF_MACROS = new Set(["ref", "cref", "Cref", "autoref"]);
+const MATH_REF_RE = new RegExp("\\\\(?:" + [...REF_MACROS, "hyperref", "eqref"].join("|") + ")(?![a-zA-Z])");
+const MATH_TEXT_MACROS = new Set([
+  "text", "textrm", "textit", "textbf", "mbox", "hbox", "textnormal", "textup", "textmd",
+  "textsf", "texttt", "emph",
+]);
 const FIGURE_SRC_RE = /^\/static\/figures\/[A-Za-z0-9_-][A-Za-z0-9._-]*\.(svg|png|jpe?g|webp)$/;
 const CITE_MACROS = new Set(["cite", "citep", "citet"]);
 
@@ -113,10 +137,75 @@ function optArg(n: Node): Node[] | undefined {
   const a = (n.args ?? []).find((a) => a.openMark === "[");
   return a?.content;
 }
+function refTargets(n: Node): string[] {
+  return plainText(mainArg(n)).split(",").map(t => t.trim()).filter(Boolean);
+}
+function hyperrefTarget(n: Node): string {
+  return plainText(optArg(n)).trim();
+}
+
+/** unified-latex gives positions to argument contents but excludes attached arguments from the macro's end. */
+function macroEnd(n: Node, src: string): number {
+  let end = n.position!.end.offset;
+  for (const arg of n.args ?? []) {
+    const last = arg.content.at(-1);
+    if (!last && !arg.openMark) continue;
+    while (/\s/.test(src[end] ?? "")) end++;
+    const delimited = arg.openMark && src.startsWith(arg.openMark, end);
+    if (last?.position) {
+      end = last.type === "macro" ? macroEnd(last, src) : last.position.end.offset;
+    } else if (delimited) {
+      end += arg.openMark.length;
+    }
+    if (delimited) end += arg.closeMark.length;
+  }
+  return end;
+}
+
 function envName(n: Node): string {
   if (typeof n.env === "string") return n.env;
   if (n.env && typeof n.env === "object") return String((n.env as Node).content ?? "");
   return "";
+}
+
+function isTikzcdStart(n: Node | undefined, next: Node | undefined): boolean {
+  // An unmatched \begin is parsed as a macro followed by a group.
+  return n?.type === "macro" && n.content === "begin" &&
+    next?.type === "group" && plainText(next.content as Node[]) === "tikzcd";
+}
+
+function containsTikzcd(nodes: Node[]): boolean {
+  return nodes.some((n, i) => envName(n) === "tikzcd" || isTikzcdStart(n, nodes[i + 1]) ||
+    (Array.isArray(n.content) && containsTikzcd(n.content)) ||
+    n.args?.some(arg => containsTikzcd(arg.content)));
+}
+
+function isDiagramSpace(n: Node): boolean {
+  return n.type === "comment" || n.type === "whitespace";
+}
+
+function diagramPunctuation(n: Node): string {
+  if (n.type !== "string") return "";
+  const text = n.content as string;
+  return MATH_TRAIL_RE.exec(text)?.[0] === text ? text : "";
+}
+
+type TikzcdDisplay = { diagram: Node; punctuation: string } | { problem: string };
+
+function tikzcdDisplay(n: Node): TikzcdDisplay | undefined {
+  const env = envName(n);
+  if (env === "tikzcd") return { diagram: n, punctuation: "" };
+  if (n.type !== "displaymath" && n.type !== "mathenv" && !MATH_ENVS.has(env)) return;
+  if (!Array.isArray(n.content) || !containsTikzcd(n.content)) return;
+  const [first, ...rest] = n.content.filter(node => !isDiagramSpace(node) && node.type !== "parbreak");
+  if (isTikzcdStart(first, rest[0])) return { problem: "Missing \\end{tikzcd}" };
+  if (n.type !== "displaymath" && !TIKZCD_WRAPPERS.has(env)) {
+    return { problem: `Unsupported tikzcd wrapper ${env}` };
+  }
+  if (!first || envName(first) !== "tikzcd" || !rest.every(diagramPunctuation)) {
+    return { problem: "Other math beside tikzcd is unsupported" };
+  }
+  return { diagram: first, punctuation: rest.map(diagramPunctuation).join("") };
 }
 
 /** Keep notes out of public output even when malformed TeX falls back to displaying source. */
@@ -174,18 +263,72 @@ class Renderer {
     return n.position ? this.src.slice(n.position.start.offset, n.position.end.offset) : "";
   }
 
-  math(tex: string, display: boolean, n: Node): string {
-    if (/\\(ref|cref|eqref)\b/.test(tex)) this.warn(n, "\\ref inside math is not supported; put it outside the $...$.");
+  math(tex: string, display: boolean, n: Node, start = n.position?.start.offset ?? 0, holdTail = false): string {
+    let prepared = tex;
+    const slots: { html: string; tagText: string }[] = [];
+    let markerPrefix = "";
+    if (MATH_REF_RE.test(tex)) {
+      const links: Node[] = [];
+      let outsideText = false;
+      const visit = (nodes: Node[], textMode: boolean) => {
+        for (const child of nodes) {
+          const name = child.type === "macro" ? String(child.content) : "";
+          if (REF_MACROS.has(name) || name === "hyperref" || name === "eqref") {
+            if (!textMode) outsideText = true;
+            else if (name === "eqref") this.warn(child, "\\eqref (equation labels) is not supported yet.");
+            else if (child.position) links.push(child);
+            continue;
+          }
+          const nestedMath = child.type === "inlinemath" || child.type === "displaymath" ||
+            child.type === "mathenv" || MATH_ENVS.has(envName(child)) || name === "ensuremath";
+          const inText = textMode && !nestedMath;
+          if (Array.isArray(child.content)) visit(child.content, inText);
+          for (const arg of child.args ?? []) visit(arg.content, inText || MATH_TEXT_MACROS.has(name));
+        }
+      };
+      visit((n.content as Node[] | undefined) ?? [], false);
+      if (outsideText) this.warn(n, "\\ref inside math works only inside \\text{...}.");
+
+      if (links.length) {
+        // A per-render nonce keeps markers distinct from literal text and text produced by TeX macros.
+        // Use only ASCII letters and digits so KaTeX keeps each marker together in both outputs.
+        markerPrefix = "Z" + crypto.randomUUID().replaceAll("-", "") + "Z";
+        while (tex.includes(markerPrefix)) markerPrefix += "Z";
+        const parts: string[] = [];
+        let cursor = 0;
+        for (const link of links) {
+          const marker = "{" + markerPrefix + slots.length + "Z}";
+          parts.push(tex.slice(cursor, link.position!.start.offset - start), marker);
+          cursor = macroEnd(link, this.src) - start;
+          slots.push({
+            html: this.macro(link)[0].html,
+            tagText: escapeHtml(link.content === "hyperref" ? hyperrefTarget(link) : refTargets(link).join(", ")),
+          });
+        }
+        prepared = parts.join("") + tex.slice(cursor);
+      }
+    }
+
     try {
-      return katex.renderToString(tex, {
+      const rendered = katex.renderToString(prepared, {
         displayMode: display,
         throwOnError: true,
         strict: "ignore",
         trust: false,
-        macros: { ...this.macros },
+        macros: { "\\mbox": "\\hbox", ...this.macros },
       });
+      const html = holdTail ? holdLastBase(rendered) : rendered;
+      if (!slots.length) return html;
+      const markers = new RegExp(markerPrefix + "(\\d+)Z", "g");
+      const htmlStart = html.indexOf('<span class="katex-html"');
+      const mathml = html.slice(0, htmlStart)
+        .replace(markers, (match, index: string) => slots[Number(index)]?.tagText ?? match)
+        .replace(/(<annotation encoding="application\/x-tex">)[^<]*/, (_, open: string) => open + escapeHtml(tex));
+      return mathml + html.slice(htmlStart)
+        .replace(markers, (match, index: string) => slots[Number(index)]?.html ?? match);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = slots.length && e instanceof katex.ParseError ? "KaTeX parse error: " + e.rawMessage
+        : e instanceof Error ? e.message : String(e);
       this.warn(n, `Math error: ${msg}`);
       const cls = display ? "math-error display" : "math-error";
       return `<span class="${cls}" title="${escapeHtml(msg)}">${escapeHtml(tex)}</span>`;
@@ -194,12 +337,41 @@ class Renderer {
 
   inlineMath(n: Node): string {
     const s = this.slice(n);
-    const inner = s.startsWith("$") ? s.slice(1, -1) : s.slice(2, -2);
-    return holdLastBase(this.math(inner, false, n));
+    const delimiter = s.startsWith("$") ? 1 : 2;
+    const inner = s.slice(delimiter, -delimiter);
+    return this.math(inner, false, n, (n.position?.start.offset ?? 0) + delimiter, true);
+  }
+
+  diagramSource(n: Node, source: string, warning: string): Seg {
+    this.warn(n, warning);
+    return { kind: "block", html: `<pre class="tex-diagram">${escapeHtml(source)}</pre>` };
+  }
+
+  diagram(n: Node, display: TikzcdDisplay, trailing: string): Seg {
+    if ("problem" in display) {
+      return this.diagramSource(n, this.slice(n) + trailing, `${display.problem}: ${this.slice(n)}`);
+    }
+    const source = this.slice(display.diagram);
+    const rendered = renderTikzcd(source, tex => {
+      if (!MATH_REF_RE.test(tex)) return this.math(tex, false, display.diagram);
+      const { ast } = parseSafe(tex);
+      const cell = new Renderer(tex, this.macros, this.editorPreview);
+      cell.refs = this.refs;
+      cell.warnings = this.warnings;
+      return cell.math(tex, false, { ...display.diagram, content: ast?.content }, 0);
+    });
+    if (rendered.unsupported.length) {
+      return this.diagramSource(display.diagram, this.slice(n) + trailing,
+        `Unsupported tikzcd syntax: ${rendered.unsupported.join("; ")}`);
+    }
+    const punctuation = escapeHtml(display.punctuation + trailing);
+    return { kind: "block", html: `<div class="math-display"><div class="tikzcd-line">${rendered.html}` +
+      `${punctuation}</div><details class="tikzcd-source" open><summary>Diagram source</summary>` +
+      `<pre>${escapeHtml(source)}</pre></details></div>` };
   }
 
   /** Turn a node list into segments: inline html, block html, and paragraph breaks. */
-  segs(nodes: Node[] | undefined): Seg[] {
+  segs(nodes: Node[] = []): Seg[] {
     const out: Seg[] = [];
     let text = "";
     // Inline math waits for the text right after it, so it can be glued to the punctuation on both sides.
@@ -216,7 +388,28 @@ class Renderer {
       if (text) out.push({ kind: "inline", html: typography(text) });
       text = "";
     };
-    for (const n of nodes ?? []) {
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      if (isTikzcdStart(n, nodes[i + 1])) {
+        flush();
+        const source = this.src.slice(n.position?.start.offset, nodes.at(-1)?.position?.end.offset);
+        out.push(this.diagramSource(n, source, `Missing \\end{tikzcd}: ${source}`));
+        break;
+      }
+      const diagram = tikzcdDisplay(n);
+      if (diagram) {
+        flush();
+        let trailing = "";
+        for (let j = i + 1; j < nodes.length; j++) {
+          if (isDiagramSpace(nodes[j])) continue;
+          const punctuation = diagramPunctuation(nodes[j]);
+          if (!punctuation) break;
+          trailing += punctuation;
+          i = j;
+        }
+        out.push(this.diagram(n, diagram, trailing));
+        continue;
+      }
       switch (n.type) {
         case "string":
           text += n.content as string;
@@ -257,11 +450,12 @@ class Renderer {
         return [{ kind: "inline", html: this.inlineMath(n) }];
       case "displaymath": {
         const s = this.slice(n);
-        const inner = s.startsWith("$$") ? s.slice(2, -2) : s.slice(2, -2);
-        return [{ kind: "block", html: `<div class="math-display">${this.math(inner, true, n)}</div>` }];
+        const inner = s.slice(2, -2);
+        const start = (n.position?.start.offset ?? 0) + 2;
+        return [{ kind: "block", html: `<div class="math-display">${this.math(inner, true, n, start)}</div>` }];
       }
       case "mathenv":
-        return [{ kind: "block", html: `<div class="math-display">${this.math(this.slice(n), true, n)}</div>` }];
+        return [this.mathEnvironment(n, envName(n))];
       case "environment":
         return this.environment(n);
       case "macro":
@@ -280,10 +474,8 @@ class Renderer {
   macro(n: Node): Seg[] {
     const name = n.content as string;
     if (REF_MACROS.has(name)) {
-      const raw = plainText(mainArg(n));
-      const targets = raw.split(",").map((t) => t.trim()).filter(Boolean);
       const parts: string[] = [];
-      for (const t of targets) {
+      for (const t of refTargets(n)) {
         if (!REF_TARGET_RE.test(t)) {
           this.warn(n, `Invalid reference target "${t}".`);
           parts.push(`<span class="ref-broken">??${escapeHtml(t)}</span>`);
@@ -295,7 +487,7 @@ class Renderer {
       return [{ kind: "inline", html: parts.join(", ") }];
     }
     if (name === "hyperref") {
-      const t = plainText(optArg(n)).trim();
+      const t = hyperrefTarget(n);
       const text = this.inline(mainArg(n));
       if (!REF_TARGET_RE.test(t)) {
         this.warn(n, t ? `Invalid reference target "${t}".` : "\\hyperref needs a target: \\hyperref[TAG]{text}.");
@@ -369,6 +561,16 @@ class Renderer {
     };
   }
 
+  mathEnvironment(n: Node, env: string): Seg {
+    const s = this.slice(n);
+    const unwrap = env === "displaymath" || env === "math";
+    const prefix = unwrap ? /^\\begin\{\w+\}/.exec(s)?.[0].length ?? 0 : 0;
+    const tex = unwrap ? s.slice(prefix).replace(/\\end\{\w+\}$/, "") : s;
+    const start = (n.position?.start.offset ?? 0) + prefix;
+    const display = env !== "math";
+    return { kind: "block", html: `<div class="math-display">${this.math(tex, display, n, start)}</div>` };
+  }
+
   environment(n: Node): Seg[] {
     const env = envName(n);
     const body = n.content as Node[];
@@ -379,11 +581,7 @@ class Renderer {
       const content = assemble(this.segs(body), true);
       return [{ kind: "block", html: `<details class="draft-block"${open}><summary>${heading}</summary><div class="draft-body">${content}</div></details>` }];
     }
-    if (MATH_ENVS.has(env)) {
-      const s = this.slice(n);
-      const tex = env === "displaymath" || env === "math" ? s.replace(/^\\begin\{\w+\}|\\end\{\w+\}$/g, "") : s;
-      return [{ kind: env === "math" ? "inline" : "block", html: `<div class="math-display">${this.math(tex, env !== "math", n)}</div>` }];
-    }
+    if (MATH_ENVS.has(env)) return [this.mathEnvironment(n, env)];
     if (DIAGRAM_ENVS.has(env)) {
       this.warn(n, `${env} diagrams are not rendered yet; shown as source.`);
       return [{ kind: "block", html: `<pre class="tex-diagram">${escapeHtml(this.slice(n))}</pre>` }];

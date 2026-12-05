@@ -1,8 +1,11 @@
 import { html, raw, type SafeHtml } from "../html.ts";
 import { type Ctx, type Entry, bookSections, introHtml, titleHtml, typeName } from "../book.ts";
+import { escapeHtml, renderTex } from "../latex.ts";
+import { loadAliasContext } from "../store.ts";
+import { isTag } from "../tags.ts";
 import {
   RESULT_TYPES, PROOF_STATUSES, GENERATORS, STATUS_BADGES, UNDERSTANDING_LEVELS, UNDERSTANDING_LABELS,
-  REMARK_STATUSES, REMARK_STATUS_LABELS, type ProofRow, type Remark, type RemarkMessage, type ResultRow, type SectionRow,
+  REMARK_STATUSES, REMARK_STATUS_LABELS, type ProofRow, type Remark, type RemarkField, type RenderedRemark, type ResultRow, type SectionRow,
   type UnderstandingLevel, type User,
 } from "../types.ts";
 import { layout } from "./layout.ts";
@@ -11,8 +14,8 @@ import { entryHeading, resultBlock } from "./reader.ts";
 const resultTypeOptions = RESULT_TYPES.map((type) => ({ value: type, label: typeName(type) }));
 const understandingOptions = UNDERSTANDING_LEVELS.map((value) => ({ value, label: UNDERSTANDING_LABELS[value] }));
 
-function page(ctx: Ctx, title: string, body: SafeHtml, foldDrafts?: boolean): string {
-  return layout({ title: `${title} — editor`, bookTitle: ctx.settings.book_title ?? "Notes", body, editor: true, foldDrafts });
+function page(ctx: Ctx, title: string, body: SafeHtml, opts?: { foldDrafts?: boolean; pinboard?: boolean }): string {
+  return layout({ title: `${title} — editor`, bookTitle: ctx.settings.book_title ?? "Notes", body, editor: true, ...opts });
 }
 
 /** Embed data for editor.js safely inside a <script type="application/json">. */
@@ -25,12 +28,13 @@ function options<T extends string | number>(items: readonly { value: T; label: s
   return items.map((i) => html`<option value="${i.value}"${i.value === selected ? raw(" selected") : ""}>${i.label}</option>`);
 }
 
-function texPair(name: string, value: string, rows = 8, label = ""): SafeHtml {
-  return html`<div class="tex-pair">
+function texPair(name: string, value: string, rows = 8, label = "", anchor?: string): SafeHtml {
+  return html`<div class="tex-pair"${anchor ? html` id="${anchor}"` : ""}>
   <label class="tex-label">${label}</label>
   <div class="tex-source">
     <textarea name="${name}" aria-label="${label}" rows="${rows}" spellcheck="false" data-preview>
 ${value}</textarea>
+    <button type="button" class="tex-resize" aria-label="Resize source box with the up and down arrow keys" title="Resize source box" hidden></button>
     <button type="button" class="remark-selection" hidden>+ Remark for AI</button>
   </div>
   <div class="preview" aria-live="polite"></div>
@@ -60,6 +64,75 @@ function readSectionLink(tag: string, resultTag?: string): SafeHtml {
 
 const remarksHeading = "Remarks for AI (private)";
 const remarkStatusLabels = { ...REMARK_STATUS_LABELS, parked: "Parked — for later" };
+
+function remarkAnchor(tag: string, field: RemarkField, proofId: number | null = null): string {
+  if (field === "general") return tag;
+  if (field === "intro") return "section-intro";
+  return `${tag}-${field}${proofId === null ? "" : "-" + proofId}`;
+}
+
+// Recognize math before words and references so a tag inside math stays part of the formula.
+const remarkTokens = new RegExp([
+  /(?<display>\$\$(?:\\[\s\S]|[^\\])*?\$\$|\\\[(?:\\[\s\S]|[^\\])*?\\\])/,
+  /(?<inline>\$(?!\$)(?:\\[\s\S]|[^\\$])*\$|\\\((?:\\[\s\S]|[^\\])*?\\\))/,
+  /\\ref\{(?<ref>[^{}\r\n]*)\}/,
+  /\\hyperref\[(?<target>[^\]\r\n]*)\]\{(?<words>(?:[^{}]|\{[^{}]*\})*)\}/,
+  /\\[$\\]|\$\$?(?:(?!\\[[(])[^$\r\n])*/,
+  /(?<word>[\p{L}\p{N}\p{M}_]+)/u,
+].map((pattern) => pattern.source).join("|"), "gu");
+
+function renderRemarkBody(ctx: Ctx, source: string, aliases: ReadonlyMap<string, string>): string {
+  let end = 0;
+  let out = "";
+  for (const match of source.matchAll(remarkTokens)) {
+    const [token] = match;
+    const { display, inline, ref, target, words, word } = match.groups!;
+    out += escapeHtml(source.slice(end, match.index));
+    end = match.index + token.length;
+    if (display || inline) {
+      const rendered = renderTex(token, ctx.macros, { editorPreview: true });
+      if (!rendered.warnings.length) {
+        if (display && rendered.html.startsWith('<div class="math-display"><span class="katex-display">')) {
+          out += rendered.html;
+          continue;
+        }
+        if (inline && rendered.html.startsWith('<p><span class="katex">') && rendered.html.endsWith("</p>")) {
+          out += rendered.html.slice(3, -4);
+          continue;
+        }
+      }
+    } else {
+      const reference = ref ?? target;
+      const key = reference ?? (word && isTag(word) ? word : "");
+      const entry = ctx.book.byTag.get(reference === undefined ? key : aliases.get(key) ?? key);
+      if (entry) {
+        const tooltip = entry.title ? `${entry.label} — ${entry.title}` : entry.label;
+        out += html`<a href="/tag/${entry.tag}" target="_blank" rel="noopener" title="${tooltip}">${words ?? (ref === undefined ? token : entry.label)}</a>`.value;
+        continue;
+      }
+    }
+    out += escapeHtml(token);
+  }
+  return out + escapeHtml(source.slice(end));
+}
+
+export async function renderRemarks(ctx: Ctx, remarks: Remark[]): Promise<RenderedRemark[]> {
+  if (!remarks.length) return [];
+  const { aliasToTag } = await loadAliasContext(ctx.db);
+  return remarks.map((remark) => {
+    const tag = remark.target_tag;
+    const entry = ctx.book.byTag.get(tag);
+    const kind = entry?.kind === "result" ? "result" : "section";
+    const field = remark.field === "general" && kind === "section" ? "intro" : remark.field;
+    return {
+      ...remark,
+      target_label: entry ? `${entry.label} — ${tag}` : tag,
+      target_href: `/edit/${kind}/${tag}#remark-${remark.id}`,
+      target_anchor: remarkAnchor(tag, field, remark.proof_id),
+      messages: remark.messages.map((message) => ({ ...message, body_html: renderRemarkBody(ctx, message.body, aliasToTag) })),
+    };
+  });
+}
 
 function remarkActions(remark?: Remark): SafeHtml {
   const awaiting = !remark?.parked && (remark?.status === "done" || remark?.status === "wontfix");
@@ -94,17 +167,17 @@ function remarkTemplates(): SafeHtml {
   <template class="remark-message-template">${remarkMessage()}</template>`;
 }
 
-function remarkMessage(message?: RemarkMessage): SafeHtml {
+function remarkMessage(message?: RenderedRemark["messages"][number]): SafeHtml {
   return html`<li class="remark-message" data-author="${message?.author ?? ""}">
     <div class="remark-meta"><span class="remark-author">${message ? message.author === "ai" ? "AI" : "Editor" : ""}</span>
       <time datetime="${message ? message.created_at.replace(" ", "T") + "Z" : ""}">${message ? message.created_at + " UTC" : ""}</time></div>
-    <p class="remark-message-body">${message?.body ?? ""}</p>
+    <div class="remark-message-body">${message ? raw(message.body_html) : ""}</div>
   </li>`;
 }
 
-function remarksPanel(tag: string, section = false): SafeHtml {
-  const target = section ? html`data-section="${tag}"` : html`data-tag="${tag}"`;
-  return html`<section id="ai-remarks" class="remarks-panel" ${target}>
+function remarksPanel(tag: string, kind: "result" | "section" | "read"): SafeHtml {
+  const target = kind === "read" ? html`data-section="${tag}"` : html`data-tag="${tag}"`;
+  return html`<section id="ai-remarks" class="remarks-panel" data-kind="${kind}" ${target}>
   <h2>${remarksHeading}</h2>
   <p class="remark-status" role="status"></p>
   <ul class="remarks-list"></ul>
@@ -123,7 +196,7 @@ function remarksPanel(tag: string, section = false): SafeHtml {
 </section>`;
 }
 
-export function remarksPage(ctx: Ctx, remarks: Remark[], status: string, chapter: string): string {
+export function remarksPage(ctx: Ctx, remarks: RenderedRemark[], status: string, chapter: string): string {
   return page(ctx, "Remarks for AI", html`<h1>${remarksHeading}</h1>
 <form class="remark-filters" method="get" action="/edit/remarks">
   <label>Status <select name="status">${options([
@@ -139,13 +212,12 @@ export function remarksPage(ctx: Ctx, remarks: Remark[], status: string, chapter
 <section id="remarks-overview" data-status="${status}">
 <p class="muted remark-empty"${remarks.length ? raw(" hidden") : ""}>No remarks match these filters.</p>
 <ul class="remarks-list">${remarks.map((remark) => {
-    const entry = ctx.book.byTag.get(remark.target_tag);
-    const kind = entry?.kind === "result" ? "result" : "section";
+    const title = ctx.book.byTag.get(remark.target_tag)?.title;
     const badge = remark.parked ? "parked" : remark.status;
     return html`<li class="remark-row${remark.parked ? " parked" : ""}" id="remark-${remark.id}" data-id="${remark.id}">
   <div class="remark-meta">
-    <a href="/edit/${kind}/${remark.target_tag}#remark-${remark.id}">${entry?.label ?? remark.target_tag}${entry?.title ? html` — ${raw(titleHtml(ctx, entry.title))}` : ""}</a>
-    <code>${remark.target_tag}</code> · ${remark.field}${remark.proof_id === null ? "" : ` #${remark.proof_id}`}
+    <a href="${remark.target_href}">${remark.target_label}</a> · ${remark.field}${remark.proof_id === null ? "" : ` #${remark.proof_id}`}
+    ${title ? html` · ${raw(titleHtml(ctx, title))}` : ""}
     <span class="remark-badge" data-status="${badge}">${remarkStatusLabels[badge]}</span>
     ${remark.anchor_ok ? "" : html`<span class="remark-lost">Anchor lost</span>`}
   </div>
@@ -183,7 +255,7 @@ export function dashboardPage(ctx: Ctx, user: User): string {
     (s) => html`<li class="toc-section"><div class="toc-section-head"><span class="row-main"><span class="num">${s.number}</span> ${raw(titleHtml(ctx, s.title))} <a class="edit-link" href="/edit/section/${s.tag}">edit</a> ${readSectionLink(s.tag)}</span>
     ${markAll(s.tag, "section")}</div>
     <ul class="toc-results">${(ctx.book.resultsOf.get(s.id) ?? []).map(
-      (r) => html`<li><span class="u-dot" data-level="${r.understanding ?? "unclear"}" title="${UNDERSTANDING_LABELS[r.understanding ?? "unclear"]}"></span><span class="row-main"><a href="/edit/result/${r.tag}">${r.label}${r.title ? html` (${raw(titleHtml(ctx, r.title))})` : ""}</a> <code>${r.tag}</code>${r.hidden ? html` <em>(hidden)</em>` : ""}${r.listed ? "" : html` <em>(unlisted)</em>`}</span>
+      (r) => html`<li><button type="button" class="u-dot" data-level="${r.understanding ?? "unclear"}" title="${UNDERSTANDING_LABELS[r.understanding ?? "unclear"]} (click to change)" aria-label="Change understanding of ${r.label} (${r.tag}): ${UNDERSTANDING_LABELS[r.understanding ?? "unclear"]}"></button><span class="row-main"><a href="/edit/result/${r.tag}">${r.label}${r.title ? html` (${raw(titleHtml(ctx, r.title))})` : ""}</a> <code>${r.tag}</code>${r.hidden ? html` <em>(hidden)</em>` : ""}${r.listed ? "" : html` <em>(unlisted)</em>`}</span>
         <select class="mark-understanding" data-result="${r.tag}" data-saved="${r.understanding ?? "unclear"}" aria-label="Understanding for ${r.label} (${r.tag})">${options(understandingOptions, r.understanding ?? "unclear")}</select></li>`,
     )}</ul>
     <form class="inline-form" data-create="/api/edit/new-result">
@@ -252,7 +324,7 @@ export function resultEditPage(ctx: Ctx, r: ResultRow, proofs: ProofRow[], alias
   const parent = ctx.book.sectionById.get(r.section_id);
 
   return page(ctx, `Edit ${r.tag}`, html`
-<p class="breadcrumb"><a href="/edit">Editor</a> › ${e?.label ?? r.tag} <code>${r.tag}</code>
+<p class="breadcrumb"><a href="/edit">Editor</a> › <span data-pin-label>${e?.label ?? r.tag}</span> <span class="pin-tagwrap" data-pin-result="${r.tag}"><code>${r.tag}</code></span>
  · <a href="/tag/${r.tag}" target="_blank" rel="noopener">public page ↗</a> · <a href="/edit/history/${r.tag}">history</a>
  ${parent ? html` · ${readSectionLink(parent.tag, r.tag)}` : ""}</p>
 ${nav}
@@ -271,23 +343,23 @@ ${jsonScript("sections-data", sections)}
     <label class="span2">Readable aliases <input name="aliases" value="${aliases.join(", ")}" placeholder="e.g. dirichlet-orthogonality (comma separated)">
       <small>Write <code>\\ref{alias}</code> anywhere; on save it is replaced by <code>\\ref{TAG}</code>. To link your own words, write <code>\\hyperref[alias]{words}</code>.</small></label>
   </div>
-  ${texPair("statement_tex", statement, 8, "Statement")}
+  ${texPair("statement_tex", statement, 8, "Statement", remarkAnchor(r.tag, "statement"))}
   <h2>Proofs</h2>
-  <div id="proofs">${proofForms.map((f) => proofFieldset(f.p, f.restored))}</div>
+  <div id="proofs">${proofForms.map((f) => proofFieldset(r.tag, f.p, f.restored))}</div>
   <button type="button" id="add-proof">+ Add proof</button>
-  <template id="proof-template">${proofFieldset({ status: "polishing", generated_by: "human" })}</template>
+  <template id="proof-template">${proofFieldset(r.tag, { status: "polishing", generated_by: "human" })}</template>
   <div class="save-bar">
     <button type="submit" class="primary">Save &amp; publish</button> <span id="save-status" role="status"></span>
     <small>Ctrl+S also saves.</small>
   </div>
   <ul id="save-warnings" class="warnings"></ul>
 </form>
-${remarksPanel(r.tag)}
-${nav}`);
+${remarksPanel(r.tag, "result")}
+${nav}`, { pinboard: true });
 }
 
-function proofFieldset(p: Partial<ProofRow>, restored = false): SafeHtml {
-  return html`<fieldset class="proof-edit${restored ? " restored" : ""}"${p.id ? raw(` data-id="${p.id}" data-revision="${p.revision}"`) : ""}>
+function proofFieldset(tag: string, p: Partial<ProofRow>, restored = false): SafeHtml {
+  return html`<fieldset class="proof-edit${restored ? " restored" : ""}"${p.id ? html` id="${remarkAnchor(tag, "proof", p.id)}" data-id="${p.id}" data-revision="${p.revision}"` : ""}>
   <legend>Proof ${p.id ? html`<small>#${p.id}</small>` : html`<small>(new)</small>`}</legend>
   <div class="meta-grid">
     <label>Status <select name="status">${options(PROOF_STATUSES.map((s) => ({ value: s, label: STATUS_BADGES[s] })), p.status)}</select></label>
@@ -310,7 +382,7 @@ export function sectionEditPage(ctx: Ctx, s: SectionRow): string {
   const e = ctx.book.byTag.get(s.tag);
   const nav = sectionNavigation(ctx, s);
   return page(ctx, `Edit ${s.tag}`, html`
-<p class="breadcrumb"><a href="/edit">Editor</a> › ${e?.label ?? s.tag} <code>${s.tag}</code> · <a href="/tag/${s.tag}" target="_blank" rel="noopener">public page ↗</a> · ${readSectionLink(s.tag)}</p>
+<p class="breadcrumb"><a href="/edit">Editor</a> › <span data-pin-label>${e?.label ?? s.tag}</span> <code>${s.tag}</code> · <a href="/tag/${s.tag}" target="_blank" rel="noopener">public page ↗</a> · ${readSectionLink(s.tag)}</p>
 ${nav}
 <form id="edit-form" data-save-url="/api/edit/section/${s.tag}" data-public-url="/tag/${s.tag}">
   <input type="hidden" name="revision" value="${s.revision}">
@@ -324,17 +396,17 @@ ${nav}
       ${siblings.filter((x) => x.id !== s.id).map((x) => html`<option value="${x.id}">After ${x.number} ${x.title}</option>`)}
     </select></label>
   </div>
-  ${texPair("intro_tex", s.intro_tex, 6, "Introduction")}
+  ${texPair("intro_tex", s.intro_tex, 6, "Introduction", remarkAnchor(s.tag, "intro"))}
   <div class="save-bar"><button type="submit" class="primary">Save &amp; publish</button> <span id="save-status" role="status"></span></div>
   <ul id="save-warnings" class="warnings"></ul>
 </form>
-${remarksPanel(s.tag)}
-${nav}`);
+${remarksPanel(s.tag, "section")}
+${nav}`, { pinboard: true });
 }
 
 function readingBlock(tag: string, field: "intro" | "statement" | "proof", tex: string, revision: number, rendered: string, proofId: number | null = null): SafeHtml {
   const label = { intro: "Introduction", statement: "Statement", proof: "Proof" }[field];
-  return html`<div class="reading-block" data-block="${field}">
+  return html`<div class="reading-block" data-block="${field}" data-pin-tag="${tag}"${field === "intro" ? "" : html` id="${remarkAnchor(tag, field, proofId)}"`}>
   <div class="reading-view">
     <div class="reading-controls">
       <button type="button" class="reading-edit" aria-label="Edit ${label}">Edit</button>
@@ -386,8 +458,8 @@ ${nav}
     <span class="save-status" role="status"></span>
   </form>
 </template>
-${remarksPanel(s.tag, true)}
-${nav}`, false);
+${remarksPanel(s.tag, "read")}
+${nav}`, { foldDrafts: false, pinboard: true });
 }
 
 export function settingsPage(ctx: Ctx, rows: { key: string; value: string; revision: number }[]): string {
@@ -438,7 +510,7 @@ export function historyPage(ctx: Ctx, heading: string, items: HistoryItem[], res
 
 export function loginPage(ctx: Ctx | null, next: string, error: string | null): string {
   return layout({
-    title: "Editor login", bookTitle: ctx?.settings.book_title ?? "Notes",
+    title: "Editor login", bookTitle: ctx?.settings.book_title ?? "Notes", pinboard: false,
     body: html`<h1>Editor login</h1>
 ${error ? html`<p class="warning">${error}</p>` : ""}
 <form method="post" action="/login" class="login-form">
@@ -451,7 +523,7 @@ ${error ? html`<p class="warning">${error}</p>` : ""}
 
 export function errorPage(ctx: Ctx | null, status: number, message: string): string {
   return layout({
-    title: "Error", bookTitle: ctx?.settings.book_title ?? "Notes",
+    title: "Error", bookTitle: ctx?.settings.book_title ?? "Notes", pinboard: false,
     body: html`<h1>${status === 403 ? "Not allowed" : status === 401 ? "Please log in" : "Error"}</h1><p>${message}</p>`,
   });
 }

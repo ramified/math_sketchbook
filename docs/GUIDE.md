@@ -149,6 +149,9 @@ block and every proof marked **Not yet understood** starts collapsed while draft
 - **Text:** paragraphs (blank line), `\emph`, `\textbf`, `\textit`, `\texttt`, `\textsc`, `itemize` / `enumerate` /
   `description` with `\item` or `\item[(a)]`, `quote`, `center`, `\\`, `~`, ` `` '' `, `--`, `---`, `\S`, `\ldots`,
   `\url`, `\href`, `\footnote`, accents such as `\'e`. Unicode such as `é` or `ő` works too.
+- **Statement parts.** Start each labeled item with a short bold heading ending in a period, as in
+  `\item[(i)] \textbf{Self-intersections and the special fibre.}`. The statement picker shows the headings in
+  **Overview** and lets readers open one part or **All**. Selecting a part also selects the matching proof part.
 - **References:** `\ref{TAG}` or `\ref{alias}` for a result, section or chapter. Several at once with `\ref{A,B}`.
   `\hyperref[TAG or alias]{words}` links your own words instead of printing "Lemma 1.2.3"; math is allowed in the
   words. A plain `\ref` to an unlisted result shows its title.
@@ -159,15 +162,22 @@ block and every proof marked **Not yet understood** starts collapsed while draft
   graph used in Example 1.2.3.
 - **Macros:** the shared macro file (Settings) accepts `\newcommand`, `\renewcommand`, `\def` and
   `\DeclareMathOperator`. It applies to all math on the site.
-- **Not supported yet:** `\label` / `\eqref` for equations (`\label` is silently ignored), `\ref` *inside* math, and
-  tikz-cd. Unsupported commands are shown in red, with a warning in the editor.
+- **Commutative diagrams:** use `\begin{tikzcd}…\end{tikzcd}` on its own or inside `\[…\]`, `$$…$$`,
+  `displaymath`, `equation` or `equation*`. Separate cells with `&` and rows with `\\`. Use `\arrow[…]`
+  or `\ar[…]` with directions such as `r` or `dr`, or quiver coordinates such as `from=1-1, to=2-2`.
+  Nodes and quoted arrow labels use the book's math macros. Labels support `'`, `swap`, `description`,
+  `pos`, `near start`, `near end`, `anchor=center` and named colours. Arrows support `hook`, `hook'`,
+  `tail`, `maps to` / `mapsto`, `two heads`, `no head`, `equals` / `equal`, `Rightarrow`, `dashed`,
+  `dotted`, `draw=none`, `crossing over`, `swap`, named colours, shifts, bends and quiver's
+  `curve={height=…}`. Set spacing with `sep`, `row sep`, `column sep` or extra row gaps such as `\\[2pt]`.
+  Connecting arrows support `rounded corners` (4pt by default) and `to path={…}` with `--`, `|-`, `-|`, start/target anchors, shifts and `\tikztonodes` for labels.
+  Other TikZ options, missing arrow endpoints and additional math in the same display show the source and an editor
+  warning. `tikzpicture` and `xy` are shown as source. Simple `CD` diagrams also work.
+- **References in math:** Use `\ref` or `\hyperref` inside `\text{...}`, `\textrm`, `\textit`, `\textbf`, or `\mbox`.
+- **Not supported yet:** `\label` / `\eqref` for equations (`\label` is silently ignored). Unsupported commands are shown in red, with a warning in the editor.
 
 ### Plans for later (the data model is already prepared)
 
-- **tikz-cd.** Simple commutative diagrams work today with `\begin{CD} A @>f>> B \end{CD}`. For real tikz-cd, the
-  plan is to keep the tikz source in the result and produce an SVG when you save, either compiled in the browser
-  (TikZJax) or exported from [quiver](https://q.uiop.me). The SVG would be stored in Cloudflare R2 and shown in
-  place of the source. Right now a `tikzcd` environment is shown as source code with a warning.
 - **AI-generated content.** Proofs already record `status`, `generated_by`, `generator_detail` and reviewer fields.
   Results and proofs have a `visibility` column (`published` / `draft`) so future AI drafts can stay hidden until
   approved. A `generation_runs` table and a `reviews` table (reviews tied to an exact proof revision) are reserved.

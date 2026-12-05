@@ -5,12 +5,13 @@ export interface LayoutOpts {
   bookTitle: string;
   body: SafeHtml;
   editor?: boolean; // load editor assets
+  pinboard?: boolean;
   editorLoginHref?: string;
   foldDrafts?: boolean;
   description?: string;
 }
 
-const ASSET_VERSION = "19"; // bump when public/static files change, so browsers fetch the new ones
+const ASSET_VERSION = "28"; // bump when public/static files change, so browsers fetch the new ones
 
 export function layout(o: LayoutOpts): string {
   return "<!doctype html>\n" + html`<html lang="en">
@@ -21,10 +22,12 @@ export function layout(o: LayoutOpts): string {
 ${o.description ? html`<meta name="description" content="${o.description}">` : ""}
 <link rel="stylesheet" href="/katex/katex.min.css">
 <link rel="stylesheet" href="/static/style.css?v=${ASSET_VERSION}">
+<link rel="stylesheet" href="/static/tikzcd.css?v=${ASSET_VERSION}">
 ${o.editor ? html`<link rel="stylesheet" href="/static/editor.css?v=${ASSET_VERSION}">` : ""}
 <script src="/static/knowl.js?v=${ASSET_VERSION}" defer></script>
 <script src="/static/proofparts.js?v=${ASSET_VERSION}" defer></script>
-${!o.editor ? html`<script type="module" src="/static/pinboard.js?v=${ASSET_VERSION}"></script>` : ""}
+<script src="/static/tikzcd.js?v=${ASSET_VERSION}" defer></script>
+${(o.pinboard ?? !o.editor) ? html`<script type="module" src="/static/pinboard.js?v=${ASSET_VERSION}"></script>` : ""}
 ${o.editor ? html`<script src="/static/editor.js?v=${ASSET_VERSION}" defer></script>` : ""}
 </head>
 <body class="${[o.editor ? "editor-mode" : "", o.foldDrafts === false ? "drafts-unfolded" : ""].filter(Boolean).join(" ")}">

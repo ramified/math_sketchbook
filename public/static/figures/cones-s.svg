@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 350" width="680" height="350" role="img" aria-labelledby="title desc">
+  <title id="title">Numerical classes on S</title>
+  <desc id="desc">Lattice points x C0 + y l. The nef and effective cones are both the first quadrant. The canonical class is at (-2,0). Red points at (n,1) for n from 1 to 5.</desc>
+  <defs><pattern id="hatch" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="stripe" width="5" height="14"/></pattern></defs>
+  <style>
+    .bg { fill: #f7faff; } .nef { fill: #f3d95b; opacity: .65; } .stripe { fill: #2f8f5b; opacity: .35; }
+    .axis { stroke: #34465a; stroke-width: 1.4; fill: none; } .dot { fill: #34465a; }
+    .vec { stroke: #174a86; stroke-width: 3; } .tip { fill: #174a86; } .mark { fill: #c23a2b; }
+    text { font-family: "Cambria Math", Cambria, Georgia, serif; font-size: 20px; fill: #14253a; } .m { font-style: italic; }
+    .tilde { fill: none; stroke: #14253a; stroke-width: 1.3; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #192331; } .nef { fill: #a88f25; } .stripe { fill: #6fd69d; }
+      .axis { stroke: #c7d4e5; } .dot { fill: #c7d4e5; } .vec { stroke: #a5cdff; } .tip { fill: #a5cdff; }
+      .mark { fill: #ff8b7b; } text { fill: #e0ebf8; } .tilde { stroke: #e0ebf8; }
+    }
+  </style>
+  <rect class="bg" width="680" height="350" rx="10"/>
+  <path class="nef" d="M150 255L150 44.20000000000002L491 44.20000000000002L491 255Z"/>
+  <path fill="url(#hatch)" d="M150 255L150 44.20000000000002L491 44.20000000000002L491 255Z"/>
+  <path class="axis" d="M7.400000000000006 255L491 255M150 341.8L150 44.20000000000002"/>
+  <circle class="dot" cx="26" cy="317" r="3"/><circle class="dot" cx="26" cy="255" r="3"/><circle class="dot" cx="26" cy="193" r="3"/><circle class="dot" cx="26" cy="131" r="3"/><circle class="dot" cx="26" cy="69" r="3"/><circle class="dot" cx="88" cy="317" r="3"/><circle class="dot" cx="88" cy="255" r="3"/><circle class="dot" cx="88" cy="193" r="3"/><circle class="dot" cx="88" cy="131" r="3"/><circle class="dot" cx="88" cy="69" r="3"/><circle class="dot" cx="150" cy="317" r="3"/><circle class="dot" cx="150" cy="255" r="3"/><circle class="dot" cx="150" cy="193" r="3"/><circle class="dot" cx="150" cy="131" r="3"/><circle class="dot" cx="150" cy="69" r="3"/><circle class="dot" cx="212" cy="317" r="3"/><circle class="dot" cx="212" cy="255" r="3"/><circle class="dot" cx="212" cy="193" r="3"/><circle class="dot" cx="212" cy="131" r="3"/><circle class="dot" cx="212" cy="69" r="3"/><circle class="dot" cx="274" cy="317" r="3"/><circle class="dot" cx="274" cy="255" r="3"/><circle class="dot" cx="274" cy="193" r="3"/><circle class="dot" cx="274" cy="131" r="3"/><circle class="dot" cx="274" cy="69" r="3"/><circle class="dot" cx="336" cy="317" r="3"/><circle class="dot" cx="336" cy="255" r="3"/><circle class="dot" cx="336" cy="193" r="3"/><circle class="dot" cx="336" cy="131" r="3"/><circle class="dot" cx="336" cy="69" r="3"/><circle class="dot" cx="398" cy="317" r="3"/><circle class="dot" cx="398" cy="255" r="3"/><circle class="dot" cx="398" cy="193" r="3"/><circle class="dot" cx="398" cy="131" r="3"/><circle class="dot" cx="398" cy="69" r="3"/><circle class="dot" cx="460" cy="317" r="3"/><circle class="dot" cx="460" cy="255" r="3"/><circle class="dot" cx="460" cy="193" r="3"/><circle class="dot" cx="460" cy="131" r="3"/><circle class="dot" cx="460" cy="69" r="3"/>
+  <path class="vec" d="M150 255L203 255"/><path class="tip" d="M212 255L200 260L200 250Z"/><path class="vec" d="M150 255L150 202"/><path class="tip" d="M150 193L155 205L145 205Z"/><path class="vec" d="M150 255L35 255"/><path class="tip" d="M26 255L38 250L38 260Z"/>
+  <circle class="mark" cx="212" cy="193" r="5"/><circle class="mark" cx="274" cy="193" r="5"/><circle class="mark" cx="336" cy="193" r="5"/><circle class="mark" cx="398" cy="193" r="5"/><circle class="mark" cx="460" cy="193" r="5"/>
+  <text x="208" y="283"><tspan class="m">C</tspan><tspan class="m" font-size="14" dy="5">0</tspan><tspan dy="-5">&#8203;</tspan></text>
+  <text x="128" y="199"><tspan class="m">ℓ</tspan></text>
+  <text x="18" y="283"><tspan class="m">K</tspan></text>
+  
+  <rect class="nef" x="520" y="60" width="34" height="22"/><rect fill="url(#hatch)" x="520" y="60" width="34" height="22"/>
+  <text x="562" y="77">nef =</text><text x="562" y="101">effective</text>
+  <circle class="mark" cx="537" cy="140" r="5"/><text x="562" y="147">(<tspan class="m">n</tspan>, 1)</text>
+</svg>

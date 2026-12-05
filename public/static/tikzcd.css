@@ -1,0 +1,87 @@
+.tikzcd-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: max-content;
+  min-width: 100%;
+  /* Room for ink outside the TeX boxes: .math-display clips vertically. */
+  padding: 0.4em 0;
+}
+
+.tikzcd-line:has(> .tikzcd[data-tikzcd-drawn]) + .tikzcd-source {
+  display: none;
+}
+
+.tikzcd-source pre {
+  overflow: auto;
+}
+
+.tikzcd {
+  display: inline-block;
+  vertical-align: top;
+}
+
+.tikzcd-canvas {
+  position: relative;
+  width: max-content;
+}
+
+.tikzcd-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--tikzcd-columns), max-content);
+  justify-items: center;
+  align-items: baseline;
+}
+
+.tikzcd-cell,
+.tikzcd-node,
+.tikzcd-axis {
+  display: inline-block;
+  line-height: 0;
+  white-space: nowrap;
+}
+
+.tikzcd-cell.tikzcd-occupied {
+  /* tikz-cd uses 0.85ex vertically and 1ex horizontally. */
+  padding: 0.36601em 0.4306em;
+}
+
+.tikzcd-axis {
+  /* KaTeX and Computer Modern have their text-style math axis 0.25em above the baseline. */
+  width: 0;
+  height: 0;
+  vertical-align: 0.25em;
+}
+
+.tikzcd .katex {
+  font-size: 1em;
+  line-height: 0;
+}
+
+.tikzcd .math-error {
+  display: inline-block;
+  line-height: normal;
+}
+
+.tikzcd-arrows,
+.tikzcd-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.tikzcd-arrows {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.tikzcd-label {
+  width: max-content;
+  line-height: 0;
+  white-space: nowrap;
+}
+
+.tikzcd:not([data-tikzcd-drawn]) .tikzcd-label {
+  visibility: hidden;
+}

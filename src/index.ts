@@ -218,7 +218,7 @@ app.get("/edit/remarks", async (c) => {
   const chapter = ctx.book.chapters.find((ch) => ch.tag === chapterTag);
   if (chapterTag && !chapter) throw new UserError("No such chapter.", 404);
   const remarks = await listRemarks(c.env.DB, { statuses, parked, chapterId: chapter?.id, confirmationFirst: true });
-  return c.body(editor.remarksPage(ctx, remarks, status, chapterTag), 200, privateHtmlHeaders);
+  return c.body(editor.remarksPage(ctx, await editor.renderRemarks(ctx, remarks), status, chapterTag), 200, privateHtmlHeaders);
 });
 
 app.get("/edit/result/:tag", async (c) => {
@@ -320,7 +320,7 @@ app.get("/api/edit/remarks", async (c) => {
     await c.env.DB.prepare("SELECT id FROM sections WHERE tag = ?").bind(section).first<{ id: number }>();
   if (section !== undefined && !sectionRow) throw new UserError("No such section.", 404);
   const remarks = await listRemarks(c.env.DB, { tag: c.req.query("tag"), statuses, sectionId: sectionRow?.id });
-  return c.json(remarks, 200, { "Cache-Control": "private, no-store" });
+  return c.json(await editor.renderRemarks(await loadCtx(c.env, true), remarks), 200, { "Cache-Control": "private, no-store" });
 });
 app.post("/api/edit/remarks", async (c) => {
   const id = await createRemark(c.env.DB, c.get("user").email, await jsonBody(c));
@@ -329,15 +329,18 @@ app.post("/api/edit/remarks", async (c) => {
 app.get("/api/edit/remarks/:id", async (c) => {
   const [remark] = await listRemarks(c.env.DB, { id: remarkId(c.req.param("id")) });
   if (!remark) throw new UserError("No such remark.", 404);
-  return c.json(remark, 200, { "Cache-Control": "private, no-store" });
+  const [rendered] = await editor.renderRemarks(await loadCtx(c.env, true), [remark]);
+  return c.json(rendered, 200, { "Cache-Control": "private, no-store" });
 });
 app.post("/api/edit/remarks/:id", async (c) => {
   const remark = await updateRemark(c.env.DB, c.get("user").email, remarkId(c.req.param("id")), await jsonBody(c));
-  return c.json({ ok: true, remark }, 200, { "Cache-Control": "private, no-store" });
+  const [rendered] = await editor.renderRemarks(await loadCtx(c.env, true), [remark]);
+  return c.json({ ok: true, remark: rendered }, 200, { "Cache-Control": "private, no-store" });
 });
 app.post("/api/edit/remarks/:id/messages", async (c) => {
   const remark = await appendRemarkMessage(c.env.DB, c.get("user").email, remarkId(c.req.param("id")), await jsonBody(c));
-  return c.json(remark, 201, { "Cache-Control": "private, no-store" });
+  const [rendered] = await editor.renderRemarks(await loadCtx(c.env, true), [remark]);
+  return c.json(rendered, 201, { "Cache-Control": "private, no-store" });
 });
 app.post("/api/edit/remarks/:id/delete", async (c) => {
   await deleteRemark(c.env.DB, remarkId(c.req.param("id")));

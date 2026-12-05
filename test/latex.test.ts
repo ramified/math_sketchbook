@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { renderTex, renderInlineTex, buildMacros, rewriteRefTargets, findRefTargets, REF_OPEN, REF_CLOSE, parseBibliography } from "../src/latex.ts";
+import { renderTex, renderInlineTex, buildMacros, rewriteRefTargets, findRefTargets, REF_OPEN, REF_CLOSE, REF_SEP, parseBibliography } from "../src/latex.ts";
+import { fillRefs, type Book } from "../src/book.ts";
+import { canonicalizeRefs, previewTex } from "../src/store.ts";
 
 const { macros, error } = buildMacros(String.raw`\newcommand{\Q}{\mathbb{Q}}
 \newcommand{\abs}[1]{\left|#1\right|}
@@ -51,6 +53,90 @@ test("display math and environments", () => {
   assert.equal((r.html.match(/math-display/g) ?? []).length, 3);
 });
 
+const diagram = String.raw`\begin{tikzcd} A \ar[r, "f"] & B \end{tikzcd}`;
+
+test("bare tikzcd includes an accessible diagram and leaves its punctuation beside it", () => {
+  const r = renderTex(diagram + ", then continue.", macros);
+  assert.deepEqual(r.warnings, []);
+  assert.match(r.html, /<div class="math-display"><div class="tikzcd-line">/);
+  assert.match(r.html, /class="tikzcd" role="img" aria-label="Commutative diagram: \\begin\{tikzcd\}/);
+  assert.match(r.html, /<\/div>,<\/div><details class="tikzcd-source" open><summary>Diagram source<\/summary>/);
+  assert.match(r.html, /<p>then continue\.<\/p>/);
+});
+
+test("tikzcd works in each supported display wrapper", () => {
+  for (const [open, close] of [
+    [String.raw`\[`, String.raw`\]`], ["$$", "$$"],
+    ...["displaymath", "equation", "equation*"].map(env => [`\\begin{${env}}`, `\\end{${env}}`]),
+  ]) {
+    const r = renderTex(open + diagram + "." + close, macros);
+    assert.deepEqual(r.warnings, []);
+    assert.match(r.html, /<div class="tikzcd"/);
+    assert.match(r.html, /<\/div>\.<\/div><details/);
+  }
+});
+
+test("tikzcd ignores quiver and inline comments and uses the book macros in nodes and labels", () => {
+  const r = renderTex(String.raw`\[
+% https://q.uiver.app/#example
+\begin{tikzcd}
+  \Q \ar[r, "\Q"] & 50\% % ignored \ar[bogus]
+\end{tikzcd}
+\]`, macros);
+  assert.deepEqual(r.warnings, []);
+  assert.ok(!r.html.includes("q.uiver.app"));
+  assert.match(r.html, /class="tikzcd-node".*?mathvariant="double-struck"/s);
+  assert.match(r.html, /class="tikzcd-label".*?mathvariant="double-struck"/s);
+  assert.match(r.html, /<annotation[^>]*>50\\%<\/annotation>/);
+});
+
+test("tikzcd falls back to escaped source for unsupported options or invalid arrows", () => {
+  const cases = [
+    [String.raw`\begin{tikzcd}[baseline = {a,b}] A & B \end{tikzcd}`, "baseline = {a,b}"],
+    [String.raw`\begin{tikzcd} A \ar[r] \end{tikzcd}`, String.raw`\ar[r]`],
+    [String.raw`\begin{tikzcd} A & B \ar[d] \\ C \end{tikzcd}`, String.raw`\ar[d]`],
+    [String.raw`\begin{tikzcd} A \ar[r] & {B & C \end{tikzcd}`, "{B & C"],
+    [String.raw`\begin{tikzcd} A & B`, String.raw`\end{tikzcd}`],
+    [String.raw`\[D = ` + diagram + String.raw`\]`, "D ="],
+  ];
+  for (const [src, warning] of cases) {
+    const r = renderTex(src, macros);
+    assert.ok(r.warnings.some(w => w.message.includes(warning)));
+    assert.match(r.html, /^<pre class="tex-diagram">/);
+    assert.doesNotMatch(r.html, /class="tikzcd"/);
+  }
+});
+
+test("a tikzcd math error affects only that cell and references keep the usual warning", () => {
+  const r = renderTex(String.raw`\begin{tikzcd} \ref{ABCD} \ar[r] & B \end{tikzcd}`, macros);
+  assert.deepEqual(r.refs, []);
+  assert.ok(r.warnings.some(w => w.message.includes("\\ref inside math")));
+  assert.equal(r.warnings.filter(w => w.message.startsWith("Math error:")).length, 1);
+  assert.match(r.html, /class="tikzcd-node"><span class="math-error"/);
+  assert.match(r.html, /class="tikzcd-node"><span class="katex"/);
+});
+
+test("tikzcd escapes HTML in node math, in labels and in the source", () => {
+  const r = renderTex(String.raw`\begin{tikzcd}
+  \text{<img src=x>} \ar[r, "{\text{<script>}}"] & B
+\end{tikzcd}`, macros);
+  assert.deepEqual(r.warnings, []);
+  assert.match(r.html, /class="tikzcd-node".*?<annotation[^>]*>\\text\{&lt;img src=x&gt;\}/s);
+  assert.match(r.html, /class="tikzcd-label".*?<annotation[^>]*>\\scriptstyle \{\\text\{&lt;script&gt;\}\}/s);
+  assert.match(r.html, /aria-label="[^"]*&lt;img src=x&gt;[^"]*"/);
+  assert.match(r.html, /<pre>[^]*&lt;img src=x&gt;[^]*&lt;script&gt;[^]*<\/pre>/);
+  assert.doesNotMatch(r.html, /<(?:img|script)\b/);
+});
+
+test("tikzcd rejects hostile colour values", () => {
+  for (const option of ['color={red;position:absolute}', '"f"{text={red;position:absolute}}']) {
+    const r = renderTex(String.raw`\begin{tikzcd} A \ar[r, ${option}] & B \end{tikzcd}`, macros);
+    assert.match(r.html, /<pre class="tex-diagram">/);
+    assert.doesNotMatch(r.html, /style=|data-arrows=/);
+    assert.ok(r.warnings.some(w => w.message.includes("red;position:absolute")));
+  }
+});
+
 test("math errors become warnings", () => {
   const r = renderTex(String.raw`$\frac{1}$ and \foo{x}`, macros);
   assert.equal(r.warnings.length, 2);
@@ -62,6 +148,97 @@ test("alias rewriting", () => {
   assert.deepEqual(findRefTargets(src).map((t) => t.target), ["dirichlet-char", "4CHK", "grh"]);
   const out = rewriteRefTargets(src, (t) => ({ "dirichlet-char": "4CHK", grh: "6EQS" } as Record<string, string>)[t] ?? null);
   assert.equal(out, String.raw`see \ref{4CHK} and \ref{ 4CHK , 6EQS } and $x$`);
+});
+
+test("references in an alignat display leave alignment and the copied source intact", () => {
+  const src = String.raw`\begin{alignat*}{2}
+2K\cdot\Gamma &= K\cdot f_*\Gamma' &&\qquad\text{by \ref{A234}(iii)}\\
+&= f^*K\cdot\Gamma' &&\qquad\text{by the \hyperref[B234]{projection formula}}
+\end{alignat*}`;
+  const r = renderTex(src, macros);
+  assert.deepEqual(r.warnings, []);
+  assert.deepEqual(r.refs, ["A234", "B234"]);
+
+  const [mathml, visible] = r.html.split('<span class="katex-html"');
+  assert.match(mathml, /columnalign="right left right left" columnspacing="0em"/);
+  assert.match(mathml, /<mtext>by\u00a0A234\(iii\)<\/mtext>/);
+  assert.match(mathml, /<mtext>by\u00a0the\u00a0B234<\/mtext>/);
+  assert.ok(!/[-]/.test(mathml));
+  const annotation = /<annotation encoding="application\/x-tex">([^<]*)<\/annotation>/.exec(mathml)?.[1];
+  assert.equal(annotation?.replaceAll("&#39;", "'").replaceAll("&amp;", "&"), src);
+  assert.deepEqual(visible.match(/col-align-[rl]/g), ["col-align-r", "col-align-l", "col-align-r", "col-align-l"]);
+  assert.ok(visible.includes(REF_OPEN + "A234" + REF_CLOSE));
+  assert.ok(visible.includes(REF_OPEN + "B234" + REF_SEP + "projection formula" + REF_CLOSE));
+  assert.equal(visible.split(REF_OPEN).length - 1, 2);
+  assert.equal(rewriteRefTargets(src.replace("A234", "first-step"), tag => tag === "first-step" ? "A234" : null), src);
+
+  const aligned = renderTex(String.raw`\[\begin{aligned}x_i&=y&&\text{by \ref{A234}}\end{aligned}\]`, macros);
+  assert.deepEqual(aligned.warnings, []);
+  assert.deepEqual(aligned.refs, ["A234"]);
+  assert.match(aligned.html, /columnalign="right left right left" columnspacing="0em 1em 0em"/);
+  assert.ok(aligned.html.includes(REF_OPEN + "A234" + REF_CLOSE));
+});
+
+test("inline math supports refs in text groups and resets mode inside nested math", () => {
+  const inline = renderTex(String.raw`$\text{see \ref{T}}$`, macros);
+  assert.deepEqual(inline.warnings, []);
+  assert.deepEqual(inline.refs, ["T"]);
+  assert.ok(inline.html.includes(REF_OPEN + "T" + REF_CLOSE));
+
+  const r = renderTex(String.raw`$\textbf{see {\ref{A,B}} and $x+\textit{\cref{C}}$}\textrm{\Cref{D}}\mbox{\autoref{E}}$`, macros);
+  assert.deepEqual(r.warnings, []);
+  assert.deepEqual(r.refs, ["A", "B", "C", "D", "E"]);
+  assert.ok(r.html.includes('class="mord textbf">' + REF_OPEN + "A" + REF_CLOSE + ", " + REF_OPEN + "B" + REF_CLOSE));
+  assert.ok(r.html.includes('class="mord textbf textit">' + REF_OPEN + "C" + REF_CLOSE));
+
+  for (const src of [String.raw`$x=\ref{A}$`, String.raw`$\text{see $x=\ref{A}$}$`]) {
+    const outside = renderTex(src, macros);
+    assert.equal(outside.warnings[0]?.message, String.raw`\ref inside math works only inside \text{...}.`);
+    assert.match(outside.html, /class="math-error"/);
+    assert.match(outside.html, /\\ref\{A\}/);
+    assert.deepEqual(outside.refs, []);
+  }
+});
+
+test("hyperref words in math use the normal reference HTML, including inline math", () => {
+  const link = String.raw`\hyperref[A234]{the $x+1$ identity}`;
+  const r = renderTex("$\\textit{by " + link + "}$", macros);
+  assert.deepEqual(r.warnings, []);
+  assert.deepEqual(r.refs, ["A234"]);
+  const outside = renderInlineTex(link, macros);
+  assert.ok(outside.startsWith(REF_OPEN + "A234" + REF_SEP + 'the <span class="katex">'));
+  assert.ok(r.html.includes('class="mord textit">' + outside + "</span>"));
+  assert.match(r.html, /<mtext mathvariant="italic">A234<\/mtext>/);
+});
+
+test("math text refs share save-time alias rewriting, link labels and preview warnings", () => {
+  const ac = { aliasToTag: new Map([["first-step", "A234"]]), tags: new Set(["A234"]) };
+  const src = String.raw`\begin{align*}x_i&=y&&\text{see \ref{first-step} and \hyperref[B234]{the next step}}\end{align*}`;
+  const canonical = canonicalizeRefs(src, ac);
+  assert.equal(canonical, src.replace("first-step", "A234"));
+  const saved = renderTex(canonical, {});
+  const preview = previewTex(src, ac, "");
+  const book: Book = {
+    chapters: [], sectionsOf: new Map(), resultsOf: new Map(), sectionById: new Map(),
+    byTag: new Map([["A234", {
+      tag: "A234", id: 1, kind: "result", number: "1.2.3", label: "Lemma 1.2.3",
+      title: "", parentId: 1, hidden: false, listed: true,
+    }]]),
+  };
+  const filled = fillRefs(saved.html, book);
+  assert.equal(fillRefs(preview.html, book), filled);
+  assert.match(filled, /<a class="ref" href="\/tag\/A234" data-tag="A234">Lemma 1\.2\.3<\/a>/);
+  assert.match(filled, /<span class="ref-broken" title="Unknown reference B234">the next step<\/span>/);
+  const missing = renderTex(String.raw`$\text{\ref{B234}}$`, {});
+  assert.match(fillRefs(missing.html, book), /<span class="ref-broken" title="Unknown reference B234">\?\?B234<\/span>/);
+  assert.ok(!filled.includes(REF_OPEN));
+  assert.deepEqual(saved.refs, ["A234", "B234"]);
+  assert.deepEqual(preview.warnings, [{ message: String.raw`Reference: \ref{B234} does not match any tag or alias yet.` }]);
+
+  const invalid = renderTex(String.raw`$\text{\ref{bad!}}$`, macros);
+  assert.deepEqual(invalid.refs, []);
+  assert.deepEqual(invalid.warnings.map(w => w.message), ['Invalid reference target "bad!".']);
+  assert.match(invalid.html, /class="ref-broken">\?\?bad!<\/span>/);
 });
 
 test("bibliography", () => {

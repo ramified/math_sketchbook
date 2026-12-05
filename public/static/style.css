@@ -90,7 +90,11 @@ pre { background: var(--code-bg); padding: 0.6rem; overflow-x: auto; border-radi
 .edit-toc .understanding-status:empty { display: none; }
 .understanding-toggle { margin: 0.5rem 0; }
 .edit-toc .toc-results { padding-left: 0.9rem; }
-.edit-toc .u-dot { flex: none; width: 0.55rem; height: 0.55rem; border-radius: 50%; align-self: center; background: #b8b8b8; }
+.edit-toc .u-dot { flex: none; width: 0.55rem; height: 0.55rem; border-radius: 50%; align-self: center; background: #b8b8b8;
+  border: 0; padding: 0; cursor: pointer; }
+.edit-toc .u-dot:hover { box-shadow: 0 0 0 2px #d6d6d6; }
+.edit-toc .u-dot:focus-visible { outline: 2px solid #4a7bd0; outline-offset: 2px; }
+.edit-toc .u-dot:disabled { cursor: wait; opacity: 0.6; }
 .edit-toc .u-dot[data-level="clear"] { background: #3a9d5d; }
 .edit-toc .u-dot[data-level="partial"] { background: #e0a526; }
 
@@ -125,7 +129,8 @@ pre { background: var(--code-bg); padding: 0.6rem; overflow-x: auto; border-radi
   text-decoration: none; border: 1px solid var(--border); border-radius: 3px; padding: 0 0.3em;
 }
 h1 .tag-link { vertical-align: middle; margin-left: 0.5rem; }
-.statement p:first-child, .proof-body p:first-child { margin-top: 0; }
+/* A paragraph inside an item-body block still follows the item’s heading paragraph. */
+.statement p:first-child:not(:where(.item-body-block > p)), .proof-body p:first-child { margin-top: 0; }
 .statement p:last-child { margin-bottom: 0; }
 
 .proof { margin: 0.7rem 0 0; }
@@ -162,6 +167,14 @@ details.proof > summary { cursor: pointer; }
 .part-picker button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .part-link { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 .part-link:hover, .part-link:focus-visible { color: var(--accent); }
+[data-statement-parts] strong.part-link { text-decoration: none; }
+[data-statement-parts] strong.part-link:is(:hover, :focus-visible) { text-decoration: underline dotted; }
+.item-body-block { display: contents; }
+[data-statement-parts] .item-body[hidden] { display: none; }
+[data-statement-parts] .item-more { margin-inline-start: 0.3em; color: var(--muted); }
+@media screen {
+  [data-statement-parts] .item-heading-paragraph:has(> strong[aria-expanded="false"]) { display: inline; margin: 0; }
+}
 .tex-figure { margin: 0.8rem 0; text-align: center; }
 .tex-figure img { max-width: 100%; height: auto; }
 .katex-display { margin: 0.4rem 0; }
@@ -173,6 +186,8 @@ details.proof > summary { cursor: pointer; }
 .math-error.display { display: block; white-space: pre-wrap; }
 .item-label { font-weight: 600; margin-left: -0.2em; }
 li.labeled { list-style: none; }
+/* keep an item's opening paragraph on the label's line: "(ii) The weighted sum. …" */
+li.labeled > .item-label + p { display: inline; margin: 0; }
 .footnote { font-size: 0.85em; color: var(--muted); }
 .smallcaps { font-variant: small-caps; }
 .center { text-align: center; }
@@ -229,10 +244,15 @@ li > .knowl-box { margin-left: 0; }
 .pin-host > .pin-btn { position: absolute; top: 0; right: 0; }
 /* the tag link and the pin wrap together */
 .pin-tagwrap { margin-left: auto; display: inline-flex; align-items: baseline; gap: 0.3rem; }
+/* in an unfolded result heading the pin hangs in the margin, so it never moves the tag to a new line */
+header.result-head:has(> .pin-tagwrap) { flex-wrap: nowrap; }
+header.result-head > .pin-tagwrap { position: relative; flex: none; }
+header.result-head > .pin-tagwrap > .pin-btn { position: absolute; left: 100%; top: 50%; transform: translateY(-50%); padding: 0.2em 0; }
 @media (hover: none) {
   .pin-btn { opacity: 0.5; }
 }
 .pin-host:hover > .pin-btn, .pin-host:focus-within > .pin-btn,
+.editor-mode .pin-tagwrap > .pin-btn,
 .result:is(:hover, :focus-within) > .result-head .pin-btn,
 .result:is(:hover, :focus-within) > .draft-result > .result-head .pin-btn { opacity: 1; }
 .pin-btn[aria-pressed="true"] { opacity: 1; color: var(--accent); }
@@ -311,9 +331,11 @@ body.pinboard-open { padding-bottom: 40vh; }
   font: 0.9rem system-ui, sans-serif;
 }
 .pin-tab > span { margin-left: 0.3rem; }
+.editor-mode .pin-tab { bottom: calc(0.75rem + var(--save-bar-height, 0px)); }
 
 @media (width < 72rem) {
   html:has(body.pinboard-open) { scroll-padding-bottom: 40vh; }
+  body.editor-mode.pinboard-open { --pinboard-inset: 40vh; }
   .pinboard textarea { max-height: calc(3lh + 0.6rem + 2px); }
 }
 
@@ -330,5 +352,8 @@ body.pinboard-open { padding-bottom: 40vh; }
 
 @media print {
   .pinboard, .pin-tab, .pin-btn { display: none !important; }
+  [data-statement-parts] .item-body[hidden] { display: inline; }
+  [data-statement-parts] .item-body-block[hidden] { display: contents; }
+  [data-statement-parts] :is(.item-more, .statement-part-picker) { display: none; }
   body.pinboard-open { padding: 0; }
 }

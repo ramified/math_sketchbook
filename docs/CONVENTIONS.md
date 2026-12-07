@@ -144,6 +144,13 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   projection formula, a computed direct image, Hom as a tensor), never pack them into prose such as "X and (a)
   give ..."; write one chain from the left-hand side to the answer, applying exactly one named fact per row.
   (SP #46, #49; editor's model proof, 2026-12-08)
+- **Collect what moves along a map in one table.** When a section computes pullbacks and pushforwards along
+  $f\colon X\to Y$ (line bundles, divisors, canonical sheaves, direct images), end it with one summary display: the
+  map drawn vertically on the left ($X$ over $Y$), then one column per object with the object on $X$ directly above
+  its partner on $Y$, the columns grouped under "pullback" and "pushforward". Colour the computed entries
+  (`\color{orange}{...}`) so the reader sees at once what was given and what was derived, and name the result behind
+  each column right below the display. Use an `array` with `|` between the groups. (Editor's notes on cyclic
+  coverings, 2026-12-08)
 - **Use the most elementary definition**, without machinery the proof never needs. Say explicitly when a formula is a
   definition, and whether a chosen object is unique. Reserve familiar symbols for their usual meaning and use the
   field's standard ones: $\operatorname{AJ}$ for the Abel–Jacobi map, $\mathcal L$ for a line bundle, and write

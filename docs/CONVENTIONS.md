@@ -140,7 +140,10 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   proof paragraph per formula. (SP #50, #54)
 - **One equality per row** in an aligned chain, each justified in the right column of its own row, e.g.
   `&&\qquad\text{by \ref{TAG}(iii)}`. Do not list the justifications as (a), (b), ... below the display unless one
-  is too long for the column. (SP #46, #49)
+  is too long for the column. When a proof composes several identifications (a composition of pushforwards, the
+  projection formula, a computed direct image, Hom as a tensor), never pack them into prose such as "X and (a)
+  give ..."; write one chain from the left-hand side to the answer, applying exactly one named fact per row.
+  (SP #46, #49; editor's model proof, 2026-12-08)
 - **Use the most elementary definition**, without machinery the proof never needs. Say explicitly when a formula is a
   definition, and whether a chosen object is unique. Reserve familiar symbols for their usual meaning and use the
   field's standard ones: $\operatorname{AJ}$ for the Abel–Jacobi map, $\mathcal L$ for a line bundle, and write

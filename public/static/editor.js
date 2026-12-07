@@ -356,6 +356,29 @@
     return { quote: source.slice(start, end), start, end };
   }
 
+  const previewSelections = new WeakMap();
+  let previewSelectionFrame = null;
+
+  function updatePreviewSelection({ preview, clientY, mirror, place = true } = {}) {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed || !selection.rangeCount) return;
+    const range = selection.getRangeAt(0);
+    for (let node = range.commonAncestorContainer; node; node = node.parentElement) {
+      const update = previewSelections.get(node);
+      if (!update) continue;
+      if (!preview || preview === node) update(selection, range, { clientY, mirror, place });
+      return;
+    }
+  }
+
+  document.addEventListener("selectionchange", (event) => {
+    if (event.target !== document || previewSelectionFrame !== null) return;
+    previewSelectionFrame = requestAnimationFrame(() => {
+      previewSelectionFrame = null;
+      updatePreviewSelection();
+    });
+  });
+
   function wireRemarkSelection({ preview, controls, getSource, getTarget, textarea }) {
     const button = controls.querySelector(".remark-selection");
     let anchor;
@@ -370,10 +393,10 @@
       const end = textarea.selectionEnd;
       offer(textarea.value.slice(start, end), start, end);
     }
-    function fromPreview(text) {
+    function fromPreview(text, mirror = false) {
       if (!text?.trim()) return;
       const { quote, start, end } = findRemarkQuote(getSource(), text.trim());
-      if (textarea && start !== null) {
+      if (mirror && textarea && start !== null) {
         textarea.focus({ preventScroll: true });
         textarea.setSelectionRange(start, end);
       }
@@ -382,33 +405,42 @@
     if (textarea) {
       for (const event of ["select", "mouseup", "keyup", "input"]) textarea.addEventListener(event, fromTextarea);
     }
+    let mousePointer = true;
+    preview.addEventListener("pointerdown", (event) => {
+      mousePointer = event.pointerType === "mouse";
+    });
     preview.addEventListener("mousedown", (event) => {
       if (event.target.closest(".pin-btn")) return;
       selectedInPreview = false;
       offer("", null, null);
     });
-    function placeOffer(event) {
+    function placeOffer(clientY, range) {
       if (textarea) return;
+      const y = clientY ?? range.getBoundingClientRect().bottom;
       const view = controls.parentElement.getBoundingClientRect();
-      button.style.top = Math.max(0, Math.min(event.clientY - view.top, view.height - 30)) + "px";
+      button.style.top = Math.max(0, Math.min(y - view.top, view.height - 30)) + "px";
     }
-    preview.addEventListener("mouseup", (event) => {
-      if (event.target.closest(".pin-btn")) return;
-      const selection = window.getSelection();
-      if (!selection || selection.isCollapsed || !selection.rangeCount) return;
-      const range = selection.getRangeAt(0);
-      if (!preview.contains(range.commonAncestorContainer)) return;
+    previewSelections.set(preview, (selection, range, { clientY, mirror, place }) => {
+      if (form) return;
       const formulaAt = (node) => (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement)?.closest(".katex");
       const formula = formulaAt(range.startContainer);
       const annotation = formula && formula === formulaAt(range.endContainer) ? formula.querySelector(mathSource) : null;
       selectedInPreview = true;
-      placeOffer(event);
-      fromPreview(annotation?.textContent || selection.toString().trim());
+      if (place) placeOffer(clientY, range);
+      fromPreview(annotation?.textContent || selection.toString(), mirror);
+    });
+    preview.addEventListener("mouseup", (event) => {
+      if (event.target.closest(".pin-btn")) return;
+      updatePreviewSelection({ preview, clientY: event.clientY, mirror: mousePointer });
     });
     preview.addEventListener("click", (event) => {
       if (selectedInPreview || event.target.closest(".pin-btn")) return;
-      placeOffer(event);
-      fromPreview(event.target.closest(".katex-display, .math-display")?.querySelector(mathSource)?.textContent);
+      placeOffer(event.clientY);
+      fromPreview(event.target.closest(".katex-display, .math-display")?.querySelector(mathSource)?.textContent, mousePointer);
+    });
+    button.addEventListener("pointerdown", () => {
+      // Capture a pending handle change before the tap can collapse the selection.
+      if (previewSelectionFrame !== null && selectedInPreview) updatePreviewSelection({ preview, place: false });
     });
     button.addEventListener("click", () => {
       if (!anchor || form) return;

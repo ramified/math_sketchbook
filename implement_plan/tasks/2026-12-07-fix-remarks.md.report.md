@@ -1,0 +1,7 @@
+Implemented Chapter 6, **The Selmer bound**, for remark #53. The chapter explains the inequality with worked examples, proves the assembly estimate, and traces the Lean proof. `Y22J` links to the chapter.
+
+**Files added** · [SQL patch](C:/Users/bbh8149/xiaoxiang_zhou/structured/github/math_sketchbook/scripts/fix-remarks-2026-12-07.sql) · [Generator](C:/Users/bbh8149/xiaoxiang_zhou/structured/github/math_sketchbook/scripts/gen-fix-remarks-2026-12-07.mjs) · [Checker](C:/Users/bbh8149/xiaoxiang_zhou/structured/github/math_sketchbook/scripts/check-fix-remarks-2026-12-07.mjs) · [Detailed report with full TeX and reply](C:/Users/bbh8149/xiaoxiang_zhou/structured/github/math_sketchbook/implement_plan/tasks/2026-12-07-fix-remarks.details.md)
+
+**Tests passed** · The local checker applied the patch to the supplied backup, rendered 119 TeX blocks with zero warnings, and verified the guards, reference rows, Bernoulli table, and size inequalities. Typecheck passed and all 81 repository tests passed.
+
+**Open issues** · `PRB8` and `PRB9` await editorial review. The report documents the case-IV detail left unspecified by the formal guides and the corrected perfect-form growth claim. [Van Woerden’s paper](https://arxiv.org/abs/1901.04807)

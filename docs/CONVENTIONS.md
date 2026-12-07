@@ -49,7 +49,7 @@ Every new task spec must require following this file.
 
 ## Lessons from the editor's remarks (distilled 2026-12-01 from remarks #1–#52)
 
-The nightly remark run appends to this section. Last distilled through editor message id 120 (GRH book) and 129 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
+The nightly remark run appends to this section. Last distilled through editor message id 122 (GRH book) and 139 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
 numbers are evidence, not required reading; "SP #n" is remark n of the Small problems book.
 
 - **Display the formula, do not describe it.** When a statement or definition specifies a quantity, write it as a
@@ -108,6 +108,10 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   list the general facts behind a chain of equalities one by one. A direct proof replaces a citation only as a proof: keep the source in the
   result's title, e.g. `Lemma (General members of a family) [Author, Proposition 2.12(b)]`. If one result cites two
   sources for two different claims, split it. (Small problems, 2026-12-02; SP #18, #19)
+- **Order results by logical dependence.** Basic facts that a result's statement or proof uses (properties of a
+  standard object, a cited theorem) come before it, as a proposition stated as a black box with references, never
+  as a remark placed after the result that needs them. A remark after a result is only for consequences of it.
+  (SP #59)
 - **Split the key step** into separate lemmas with a short motivation and named proof steps. If one proof part needs
   several steps, or one part is much harder than the other, give it its own lemma. (Small problems, 2026-12-02; SP #40)
 - **Prove "if and only if" in two marked parts**, $\Leftarrow$ and $\Rightarrow$, the easier one first. Open each part

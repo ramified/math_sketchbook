@@ -4,7 +4,7 @@ Copies of the scheduled tasks that maintain this repository, so the same schedul
 
 | Task | Schedule | Prompt |
 |---|---|---|
-| `grh-notes-daily-remarks` — fix open "Remarks for AI" on the GRH notes, distill remarks from both books into the writing conventions, commit | every day at 22:00 (cron `0 22 * * *`, the app adds a few minutes of jitter) | [`grh-notes-daily-remarks/SKILL.md`](grh-notes-daily-remarks/SKILL.md) |
+| `grh-notes-daily-remarks` — fix open "Remarks for AI" on both books (GRH notes and the private Small problems book), distill remarks from both books into the writing conventions, commit | every day at 22:00 (cron `0 22 * * *`, the app adds a few minutes of jitter) | [`grh-notes-daily-remarks/SKILL.md`](grh-notes-daily-remarks/SKILL.md) |
 
 ## Setting it up on another computer
 

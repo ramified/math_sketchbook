@@ -49,21 +49,34 @@ Every new task spec must require following this file.
 
 ## Lessons from the editor's remarks (distilled 2026-12-01 from remarks #1–#52)
 
-The nightly remark run appends to this section. Last distilled through editor message id 122 (GRH book) and 139 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
+The nightly remark run appends to this section. Last distilled through editor message id 152 (GRH book) and 145 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
 numbers are evidence, not required reading; "SP #n" is remark n of the Small problems book.
 
 - **Display the formula, do not describe it.** When a statement or definition specifies a quantity, write it as a
   displayed equation with every symbol defined, not as a sentence like "the sum over classes weighted by the inverse
   order of the automorphism group". Prose is for what the formula means, after it. The same holds in proofs: name
   each object by a symbol and argue with formulas, not with vague words such as "the quotient" (of what?) or "kill";
-  an unexplained equality or "in particular" with no visible reason will be questioned. (#25; SP #29, #41, #43, #51)
+  an unexplained equality or "in particular" with no visible reason will be questioned. Never point with a bare
+  "this" or "the symbols in parentheses": name the object. Write every set in set-builder form in a display, and every
+  logical step that the reader must follow ("finitely many summands are nonzero") as a displayed inequality.
+  (#25, #56, #61, #68, #69, #74, #78, #79, #82; SP #29, #41, #43, #51)
 - **Every term a bachelor student may not know gets an unlisted (hidden) definition linked from the term**, at its
   first use in a statement: Schwartz space, metaplectic group, automorphic form, genus, dual pair, real cutoff and so
-  on. Never use private jargon such as "field-existence input", "chain-record input" or "archimedean parameter"
-  without a definition. A hidden definition also lets the statement get shorter. (#13, #15, #19, #23, #26, #28,
-  #33, #34, #36, #37, #40, #41, #49; SP #23, #24)
+  on. This includes the standard tools of the field, which the editor asks for every time: invariants $M^G$,
+  inflation–restriction, Shapiro's lemma, the Teichmüller character, the ramification index, the conductor, the
+  Legendre symbol, $\ell$-primary parts, generalized Bernoulli numbers. Never use private jargon such as "auxiliary
+  field", "field-existence input" or "archimedean parameter" without a definition, and give every constructed field
+  or extension a name. A hidden definition also lets the statement get shorter. (#13, #15, #19, #23, #26, #28,
+  #33, #34, #36, #37, #40, #41, #49, #57, #62–#65, #70, #71, #73, #80, #81; SP #23, #24)
 - **Define every symbol, including decorated variants.** If $u_c$ is defined, $u_{c,x}$ still needs its own
-  definition. Say which object an operator applies to (the degree of a bundle, not of its total space). (SP #26, #42)
+  definition. Say which object an operator applies to (the degree of a bundle, not of its total space). Give the
+  range of every variable explicitly ("for every real $x$ in the window $[Y,Y^{3/2}]$", not "at $x$"). Use one
+  letter for one object throughout a chapter: if $B$ is the base curve, a bundle is never also called $B$.
+  (#66; SP #26, #42, #62)
+- **General first, then specialize.** State a definition or result in its natural generality (the Picard group of
+  any scheme, the length of a module over any ring, the Tate twist $(n)$ for every $n\in\Z$, restriction along any
+  finite Galois extension) and then specialize to the case at hand. Do not put a very special case inside a general
+  proposition: give it its own listed example. (#58, #67, #72; SP #60, #61)
 - **Motivation starts from what the reader already knows at that point of the book.** No forward references to later
   chapters or outside papers in a Motivation result. Before defining an auxiliary object (a weighted count, a gain),
   say in plain words what problem it solves in the estimate; the reader should know why it exists before reading
@@ -78,7 +91,8 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
 - **Key concepts and theorems come with non-examples**: an object that fails the definition (a non-saturated
   sublattice), and an example showing the converse or a weakened hypothesis fails. Give these their own listed
   Example result. When a characterization is suspected (saturated $\iff$ torsion-free quotient), state it as a
-  remark or give a counterexample. (#5, #6, #8, #9)
+  remark or give a counterexample. Every new notion (a perfect form, $\operatorname{num}$, $\otimes\Z_\ell$) gets a
+  toy example a student can check by hand. (#5, #6, #8, #9, #76, #78, #82)
 - **Worked numbers in full**: when a formula is illustrated numerically, compute every term for one well-chosen
   case in the text and give the remaining cases in a table. A table of the first few terms plus a growth plot helps
   for sequences. (#22, #32, #48)
@@ -88,7 +102,8 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   (e.g. Hodge numbers as a rhombus). (#10, #20, #24, #48; SP #24, #25)
 - **Draw diagrams, not ker/coker prose.** Give commutative squares and short exact sequences as `tikzcd` diagrams.
   Show a long exact sequence in full, one row per degree with higher cohomology above lower and the connecting map
-  going up, then say which maps are isomorphisms or zero and which spaces they are. (SP #27, #28, #34, #35, #37, #38)
+  going up, then say which maps are isomorphisms or zero and which spaces they are. Draw a tower of fields with the
+  Galois group of each step on its arrow. (#54; SP #27, #28, #34, #35, #37, #38)
 - **Give abstract objects a concrete model**: e.g. state $M(\mathcal G)\cong\mathbb C^{|\mathcal G|}$ as vector
   spaces instead of describing pointwise operations; say which space ($V$ or $V_\sigma$) an object lives in. Prefer
   a natural, intrinsic description over one that depends on a choice that need not exist, and say what the object
@@ -101,13 +116,17 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
 - **Put the idea in the proof, not in the statement.** A statement contains the claim only; the idea paragraph opens
   the proof. (#38)
 - **Give maps and bijections as displays**: domain, codomain, then the formula on the next line; write a bijection as
-  $A\longleftrightarrow B$ with its map below. Name the objects (line bundles, sections) in formulas. (Small problems, 2026-12-02)
+  $A\longleftrightarrow B$ with its map below. Name the objects (line bundles, sections) in formulas. This includes
+  characters: $\eta\colon(\Z/N\Z)^\times\to\mathcal O^\times$, never just "a character with values in $\mathcal O$".
+  (#60, #75; Small problems, 2026-12-02)
 - **Do not use the source being learned as a proof.** Write the proof. For any other cited theorem that carries a step,
   state it and sketch why it is true. Never use a standard theorem silently (a rigidity or seesaw argument, a
   descent result, a general degree formula): name it, state it and cite a precise reference where it is used, and
-  list the general facts behind a chain of equalities one by one. A direct proof replaces a citation only as a proof: keep the source in the
+  list the general facts behind a chain of equalities one by one. Every named theorem a remark or proof relies on
+  (Poitou–Tate duality, Quillen–Lichtenbaum, the Main Conjecture, Stickelberger) gets its own result with the
+  statement in formulas and a precise citation, before it is used. A direct proof replaces a citation only as a proof: keep the source in the
   result's title, e.g. `Lemma (General members of a family) [Author, Proposition 2.12(b)]`. If one result cites two
-  sources for two different claims, split it. (Small problems, 2026-12-02; SP #18, #19)
+  sources for two different claims, split it. (#77, #81; Small problems, 2026-12-02; SP #18, #19)
 - **Order results by logical dependence.** Basic facts that a result's statement or proof uses (properties of a
   standard object, a cited theorem) come before it, as a proposition stated as a black box with references, never
   as a remark placed after the result that needs them. A remark after a result is only for consequences of it.

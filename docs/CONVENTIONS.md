@@ -49,7 +49,7 @@ Every new task spec must require following this file.
 
 ## Lessons from the editor's remarks (distilled 2026-12-01 from remarks #1–#52)
 
-The nightly remark run appends to this section. Last distilled through editor message id 223 (GRH book) and 166 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
+The nightly remark run appends to this section. Last distilled through editor message id 223 (GRH book) and 176 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
 numbers are evidence, not required reading; "SP #n" is remark n of the Small problems book.
 
 - **Display the formula, do not describe it.** When a statement or definition specifies a quantity, write it as a
@@ -122,6 +122,12 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   circles, growth of coefficients. Put objects to be compared in one coordinate system at the same scale, centre the
   origin, and place larger objects higher in a filtration picture. Show arrays of invariants in their usual shape
   (e.g. Hodge numbers as a rhombus). (#10, #20, #24, #48; SP #24, #25)
+- **Prove with a chain of commutative diagrams, the editor's own style.** Draw the statement's maps as a diagram
+  (spaces in one column, a general point and the marked point in the next columns, `mapsto` arrows). In the proof,
+  put each step in its own commutative square (a map, then its differential, then a compatible map), say in one
+  line why each square commutes (e.g. $\pi\circ\delta=\pi$ gives $\delta^*\pi^*=\pi^*$), and conclude from the
+  squares. Answer in the text the question a reader would ask about each square. (Editor's handwritten proof of
+  SP Example 1.1.3, 2026-12-09)
 - **Draw diagrams, not ker/coker prose.** Give commutative squares and short exact sequences as `tikzcd` diagrams.
   Show a long exact sequence in full, one row per degree with higher cohomology above lower and the connecting map
   going up, then say which maps are isomorphisms or zero and which spaces they are. Draw a tower of fields
@@ -143,7 +149,10 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   restricts to on a simple piece (e.g. on a fibre). To identify two objects, prove the isomorphism directly (show
   their "difference" is trivial) rather than only matching invariants. Prove facts about an object defined by a
   universal property (a projective bundle, a representing scheme) from that universal property, not by computing in
-  local frames or coordinates. (#12, #31; SP #53, #56, #70)
+  local frames or coordinates. Before writing a long proof, look for the textbook route the editor names (e.g. a
+  twist that makes a subbundle trivial, then one fibrewise check) and follow it; a proof that needs a page of
+  scheme-theoretic bookkeeping is a sign of the wrong route. Do not explain what the reader already knows
+  (intersection numbers, numerical classes): name the object and move on. (#12, #31; SP #53, #56, #69, #70, #71)
 - **Keep an order once chosen**: if generators or variables were listed as $w,n,m$, keep that order everywhere. In a
   comparison or a list of parallel conditions, the given object comes first and the other one second in every line
   ($\min Q=\min Q'$ and $S(Q)\subseteq S(Q')$). (#29, #94)
@@ -189,7 +198,8 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   (SP #46, #49; editor's model proof, 2026-12-08)
 - **Collect what moves along a map in one table.** When a section computes pullbacks and pushforwards along
   $f\colon X\to Y$ (line bundles, divisors, canonical sheaves, direct images), end it with one summary display: the
-  map drawn vertically on the left ($X$ over $Y$), then one column per object with the object on $X$ directly above
+  map drawn vertically on the left with the total space always on top ($X$ over $Y$: a projection points down, a
+  section points up, SP #72), then one column per object with the object on $X$ directly above
   its partner on $Y$, the columns grouped under "pullback" and "pushforward". Colour the computed entries
   (`\color{orange}{...}`) so the reader sees at once what was given and what was derived, and name the result behind
   each column right below the display. Use an `array` with `|` between the groups. (Editor's notes on cyclic

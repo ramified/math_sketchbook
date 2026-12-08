@@ -186,7 +186,9 @@
     for (const row of list.children) {
       wireRemarkActions(row, row.dataset.id, (remark) => {
         const status = remark?.parked ? "parked" : remark?.status;
-        if (remark && (filter === "all" || filter === status || (filter === "active" && group(status) <= 0))) {
+        const keep = filter === "all" || filter === status || (filter === "active" && group(status) <= 0) ||
+          (filter === "review" && (status === "done" || status === "wontfix"));
+        if (remark && keep) {
           setRemarkStatus(row, remark);
           row.querySelector(".remark-thread").replaceChildren(renderMessage(remark.messages.at(-1)));
           const firstInGroup = [...list.children].find((item) => {
@@ -208,7 +210,7 @@
 
   function highlightRemarks(preview, source, target, remarks) {
     const quotes = remarks.filter((r) => r.target_tag === target.target_tag && r.field === target.field &&
-      r.proof_id === target.proof_id && r.quote && (r.parked || r.status === "open" || r.status === "done") && source.includes(r.quote));
+      r.proof_id === target.proof_id && r.quote && source.includes(r.quote));
     // Remove math and commands to approximate the words a reader sees.
     const plain = (s) => normal(s.replace(/\$\$[\s\S]*?\$\$|\$[^$]*\$?|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)/g, " ")
       .replace(/\\[a-zA-Z]+\*?/g, " ").replace(/[{}~]/g, " "));
@@ -249,6 +251,64 @@
     let remarks = [];
     let request = 0;
 
+    // Status filter. "Ready for review" (AI fixed or AI suggests no change) is the default; the choice is remembered.
+    const FILTER_KEY = "remarkFilter";
+    const filters = [
+      ["review", "Ready for review", (r) => !r.parked && (r.status === "done" || r.status === "wontfix")],
+      ["open", "Waiting for AI", (r) => !r.parked && r.status === "open"],
+      ["closed", "Closed", (r) => !r.parked && r.status === "closed"],
+      ["parked", "Parked", (r) => !!r.parked],
+      ["all", "All", () => true],
+    ];
+    let filter = filters.some(([key]) => key === localStorage.getItem(FILTER_KEY)) ? localStorage.getItem(FILTER_KEY) : "review";
+    // Remarks the editor just wrote or acted on stay visible until the filter changes.
+    const sticky = new Set();
+    let knownIds = null;
+    const filterBar = document.createElement("div");
+    filterBar.className = "part-picker remark-filter";
+    filterBar.setAttribute("role", "group");
+    filterBar.setAttribute("aria-label", "Show remarks with status");
+    const filterButtons = new Map(filters.map(([key, label]) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.filter = key;
+      button.dataset.label = label;
+      button.addEventListener("click", () => {
+        filter = key;
+        localStorage.setItem(FILTER_KEY, key);
+        sticky.clear();
+        applyFilter();
+      });
+      filterBar.append(button);
+      return [key, button];
+    }));
+    loadStatus.before(filterBar);
+    const matches = (remark) => filters.find(([key]) => key === filter)[2](remark);
+    const visibleRemarks = () => remarks.filter((r) => matches(r) || sticky.has(r.id));
+
+    function applyFilter() {
+      const byId = new Map(remarks.map((r) => [r.id, r]));
+      for (const [key, button] of filterButtons) {
+        const count = remarks.filter(filters.find(([k]) => k === key)[2]).length;
+        button.textContent = `${button.dataset.label} (${count})`;
+        button.setAttribute("aria-pressed", String(key === filter));
+      }
+      let shown = 0;
+      for (const row of list.children) {
+        const remark = byId.get(Number(row.id.replace("remark-", "")));
+        const show = !remark || row.querySelector(".remark-form") || matches(remark) || sticky.has(remark.id);
+        row.hidden = !show;
+        if (show) shown++;
+      }
+      loadStatus.textContent = !remarks.length ? "No remarks yet."
+        : shown ? "" : "No remarks with this status. Choose another status above.";
+      filterBar.hidden = !remarks.length;
+      for (const [element, refresh] of highlights) {
+        if (element.isConnected) refresh();
+        else highlights.delete(element);
+      }
+    }
+
     function renderRow(remark) {
       const row = panel.querySelector(".remark-row-template").content.firstElementChild.cloneNode(true);
       row.id = "remark-" + remark.id;
@@ -268,7 +328,10 @@
       find(".remark-quote").textContent = remark.quote;
       find(".remark-quote").hidden = !remark.quote;
       find(".remark-thread").append(...remark.messages.map(renderMessage));
-      wireRemarkActions(row, remark.id, load);
+      wireRemarkActions(row, remark.id, () => {
+        sticky.add(remark.id);
+        load();
+      });
       return row;
     }
 
@@ -282,6 +345,10 @@
         const data = await response.json();
         if (mine !== request) return;
         remarks = data;
+        if (knownIds) for (const r of remarks) if (!knownIds.has(r.id)) sticky.add(r.id);
+        knownIds = new Set(remarks.map((r) => r.id));
+        const linked = /^remark-(\d+)$/.exec(location.hash.slice(1));
+        if (mine === 1 && linked) sticky.add(Number(linked[1]));
         const old = new Map([...list.children].map((row) => [row.id, row]));
         const rows = remarks.map((remark) => {
           const row = old.get("remark-" + remark.id);
@@ -291,11 +358,7 @@
         const focused = document.activeElement;
         list.replaceChildren(...rows);
         if (list.contains(focused)) focused.focus({ preventScroll: true });
-        loadStatus.textContent = remarks.length ? "" : "No remarks yet.";
-        for (const [element, refresh] of highlights) {
-          if (element.isConnected) refresh();
-          else highlights.delete(element);
-        }
+        applyFilter();
         const fragment = document.getElementById(location.hash.slice(1));
         if (mine === 1 && fragment?.matches(".remark-row")) fragment.scrollIntoView();
       } catch (e) {
@@ -327,7 +390,7 @@
         });
       },
       registerHighlight(preview, getSource, getTarget) {
-        const refresh = () => highlightRemarks(preview, getSource(), getTarget(), remarks);
+        const refresh = () => highlightRemarks(preview, getSource(), getTarget(), visibleRemarks());
         highlights.set(preview, refresh);
         refresh();
         return refresh;

@@ -212,7 +212,8 @@ app.get("/edit/remarks", async (c) => {
   const ctx = await loadCtx(c.env, true);
   const status = c.req.query("status") || "active";
   const statuses = status === "all" || status === "parked" ? undefined
-    : status === "active" ? ["open", "done", "wontfix"] as const : [parseRemarkStatus(status)];
+    : status === "active" ? ["open", "done", "wontfix"] as const
+    : status === "review" ? ["done", "wontfix"] as const : [parseRemarkStatus(status)];
   const parked = status === "all" ? undefined : status === "parked" ? 1 : 0;
   const chapterTag = c.req.query("chapter") || "";
   const chapter = ctx.book.chapters.find((ch) => ch.tag === chapterTag);

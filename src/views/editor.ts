@@ -200,7 +200,8 @@ export function remarksPage(ctx: Ctx, remarks: RenderedRemark[], status: string,
   return page(ctx, "Remarks for AI", html`<h1>${remarksHeading}</h1>
 <form class="remark-filters" method="get" action="/edit/remarks">
   <label>Status <select name="status">${options([
-    { value: "active", label: "Waiting or ready for review" }, { value: "all", label: "All statuses" },
+    { value: "active", label: "Waiting or ready for review" }, { value: "review", label: "Ready for review" },
+    { value: "all", label: "All statuses" },
     ...REMARK_STATUSES.map((value) => ({ value, label: REMARK_STATUS_LABELS[value] })),
     { value: "parked", label: "Parked" },
   ], status)}</select></label>

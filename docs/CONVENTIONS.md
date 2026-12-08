@@ -107,9 +107,10 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   arrows or hooks), and each line carries the Galois group of the upper field over the lower one. Put a subgroup
   (an inertia group, a kernel) as a side field, its fixed field, joined to the top by a line labelled with the
   subgroup. For the group between a middle field and the top (or bottom) field that no short line joins, never draw
-  a long bent line: draw a short horizontal line out of the middle field (`\ar[r, no head, "G"]` to an empty cell
-  `{}`) with the group of the top over it written above the line, or the group of it over the bottom written below
-  (`"G"'`). Use `tikzcd` (the site does not render
+  a long bent line: draw a short horizontal line out of the middle field, to whichever side is free, and write the
+  label at the far end of the line, above it for the group of the top over the middle field and below it for the
+  group of the middle field over the bottom; e.g. `{} & E \ar[l, no head, "G_E"' pos=0.9]` (going left, `'` puts
+  the label above). Use `tikzcd` (the site does not render
   `tikzpicture`). (#54; SP #27, #28, #34, #35, #37, #38; editor's field diagrams, 2026-12-08)
 - **Give abstract objects a concrete model**: e.g. state $M(\mathcal G)\cong\mathbb C^{|\mathcal G|}$ as vector
   spaces instead of describing pointwise operations; say which space ($V$ or $V_\sigma$) an object lives in. Prefer

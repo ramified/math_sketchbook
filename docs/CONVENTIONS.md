@@ -49,7 +49,7 @@ Every new task spec must require following this file.
 
 ## Lessons from the editor's remarks (distilled 2026-12-01 from remarks #1–#52)
 
-The nightly remark run appends to this section. Last distilled through editor message id 152 (GRH book) and 145 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
+The nightly remark run appends to this section. Last distilled through editor message id 199 (GRH book) and 155 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
 numbers are evidence, not required reading; "SP #n" is remark n of the Small problems book.
 
 - **Display the formula, do not describe it.** When a statement or definition specifies a quantity, write it as a
@@ -57,26 +57,35 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   order of the automorphism group". Prose is for what the formula means, after it. The same holds in proofs: name
   each object by a symbol and argue with formulas, not with vague words such as "the quotient" (of what?) or "kill";
   an unexplained equality or "in particular" with no visible reason will be questioned. Never point with a bare
-  "this" or "the symbols in parentheses": name the object. Write every set in set-builder form in a display, and every
-  logical step that the reader must follow ("finitely many summands are nonzero") as a displayed inequality.
-  (#25, #56, #61, #68, #69, #74, #78, #79, #82; SP #29, #41, #43, #51)
+  "this" or "the symbols in parentheses": name the object. Write every set in set-builder form in a display (a fixed
+  field as $\Q(\mu_N)^H$ with $H$ in set form), every list of conditions in a `cases` environment with parallel
+  conditions, and every logical step that the reader must follow ("finitely many summands are nonzero") as a
+  displayed inequality. When a step turns an inequality into an equality (the valuation of a sum), say why.
+  (#25, #56, #61, #68, #69, #74, #78, #79, #82, #83, #86, #93, #94; SP #29, #41, #43, #51)
 - **Every term a bachelor student may not know gets an unlisted (hidden) definition linked from the term**, at its
   first use in a statement: Schwartz space, metaplectic group, automorphic form, genus, dual pair, real cutoff and so
   on. This includes the standard tools of the field, which the editor asks for every time: invariants $M^G$,
   inflation–restriction, Shapiro's lemma, the Teichmüller character, the ramification index, the conductor, the
   Legendre symbol, $\ell$-primary parts, generalized Bernoulli numbers. Never use private jargon such as "auxiliary
   field", "field-existence input" or "archimedean parameter" without a definition, and give every constructed field
-  or extension a name. A hidden definition also lets the statement get shorter. (#13, #15, #19, #23, #26, #28,
-  #33, #34, #36, #37, #40, #41, #49, #57, #62–#65, #70, #71, #73, #80, #81; SP #23, #24)
+  or extension a name. A hidden definition also lets the statement get shorter. When it is a special case of a
+  notion defined elsewhere in the book (a ramification index, a twist), say how the two are related and link the
+  general one. An explanation given to the editor in a reply must also be written into the book, in the text the
+  remark is about or in a remark or introduction linked from it. (#13, #15, #19, #23, #26, #28, #33, #34, #36,
+  #37, #40, #41, #49, #57, #62–#65, #70, #71, #73, #80, #81, #88; SP #23, #24)
 - **Define every symbol, including decorated variants.** If $u_c$ is defined, $u_{c,x}$ still needs its own
   definition. Say which object an operator applies to (the degree of a bundle, not of its total space). Give the
-  range of every variable explicitly ("for every real $x$ in the window $[Y,Y^{3/2}]$", not "at $x$"). Use one
-  letter for one object throughout a chapter: if $B$ is the base curve, a bundle is never also called $B$.
-  (#66; SP #26, #42, #62)
+  range of every variable explicitly ("for every real $x$ in the window $[Y,Y^{3/2}]$", not "at $x$"), and write
+  a bound variable inside a condition with its quantifier ("every odd prime $p\le U^{\varepsilon/5}$ divides
+  $d+1$"). Use one letter for one object throughout a book: $B$ is the base space (of any bundle, not only a
+  curve), so a bundle is never also called $B$. Call a defined notion by its defined name, with no extra adjective
+  ("numerator", not "signed numerator"). (#66, #78, #91; SP #26, #42, #62)
 - **General first, then specialize.** State a definition or result in its natural generality (the Picard group of
   any scheme, the length of a module over any ring, the Tate twist $(n)$ for every $n\in\Z$, restriction along any
-  finite Galois extension) and then specialize to the case at hand. Do not put a very special case inside a general
-  proposition: give it its own listed example. (#58, #67, #72; SP #60, #61)
+  finite Galois extension) and then specialize to the case at hand, and say exactly what the generality is
+  ($\operatorname{Num}$ needs a proper scheme over a field). Do not put a very special case inside a general
+  proposition: give it its own listed example. If a result is a special case of a general lemma in the book, its
+  proof applies that lemma in a line or two. (#58, #59, #67, #72; SP #60, #61)
 - **Motivation starts from what the reader already knows at that point of the book.** No forward references to later
   chapters or outside papers in a Motivation result. Before defining an auxiliary object (a weighted count, a gain),
   say in plain words what problem it solves in the estimate; the reader should know why it exists before reading
@@ -85,9 +94,11 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   inequalities or continuity. In a toy example that illustrates an idea, the content is the analogy; drop the
   calculation that only verifies it. (#1, #2, #44)
 - **Delete what does not earn its place**: empty lemmas, remarks that confuse more than they clarify, auxiliary
-  objects (such as a curve) that are never used later. Ask whether each object appears again. (#18, #45, #52)
-- **Choose the simplest example**: $2\mathbb Z\subset\mathbb Z$ rather than a rank-two lattice, $\mathbb Z[\zeta_3]$
-  rather than a messier ring. (#6, #7)
+  objects (such as a curve) that are never used later, and claims in a lemma that a definition already gives.
+  Ask whether each object appears again. (#18, #45, #52; SP #65)
+- **Choose the simplest example that is not trivial**: $2\mathbb Z\subset\mathbb Z$ rather than a rank-two lattice,
+  $\mathbb Z[\zeta_3]$ rather than a messier ring; but the first case where the phenomenon is visible, e.g. the
+  Teichmüller lift for $\ell=5$ written as a $5$-adic expansion, not $\omega(2)=-1$ for $\ell=3$. (#6, #7, #87)
 - **Key concepts and theorems come with non-examples**: an object that fails the definition (a non-saturated
   sublattice), and an example showing the converse or a weakened hypothesis fails. Give these their own listed
   Example result. When a characterization is suspected (saturated $\iff$ torsion-free quotient), state it as a
@@ -95,7 +106,9 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   toy example a student can check by hand. (#5, #6, #8, #9, #76, #78, #82)
 - **Worked numbers in full**: when a formula is illustrated numerically, compute every term for one well-chosen
   case in the text and give the remaining cases in a table. A table of the first few terms plus a growth plot helps
-  for sequences. (#22, #32, #48)
+  for sequences. Give standard number sequences a reference table of their first values in their definition or a
+  listed example right after it (Bernoulli numbers; generalized Bernoulli numbers for the characters modulo $3$
+  and $5$), computed exactly by a committed script. (#22, #32, #48, #81, #89)
 - **Draw it when a picture is cheap**: lattices, number lines of filtrations, theta coefficients as points on
   circles, growth of coefficients. Put objects to be compared in one coordinate system at the same scale, centre the
   origin, and place larger objects higher in a filtration picture. Show arrays of invariants in their usual shape
@@ -127,7 +140,8 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
 - **Give maps and bijections as displays**: domain, codomain, then the formula on the next line; write a bijection as
   $A\longleftrightarrow B$ with its map below. Name the objects (line bundles, sections) in formulas. This includes
   characters: $\eta\colon(\Z/N\Z)^\times\to\mathcal O^\times$, never just "a character with values in $\mathcal O$".
-  (#60, #75; Small problems, 2026-12-02)
+  Never write a bare arrow such as $(\Z/N\Z)^\times\to\Gamma$: give the map and say whether it is canonical or a
+  choice. (#60, #75, #90; Small problems, 2026-12-02)
 - **Do not use the source being learned as a proof.** Write the proof. For any other cited theorem that carries a step,
   state it and sketch why it is true. Never use a standard theorem silently (a rigidity or seesaw argument, a
   descent result, a general degree formula): name it, state it and cite a precise reference where it is used, and
@@ -139,7 +153,8 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
 - **Order results by logical dependence.** Basic facts that a result's statement or proof uses (properties of a
   standard object, a cited theorem) come before it, as a proposition stated as a black box with references, never
   as a remark placed after the result that needs them. A remark after a result is only for consequences of it.
-  (SP #59)
+  Keep chapters independent: an object another chapter needs (such as a window of scales) gets its own definition
+  that can be cited and used as a black box, with what it must satisfy and why it is needed. (#66; SP #59)
 - **Split the key step** into separate lemmas with a short motivation and named proof steps. If one proof part needs
   several steps, or one part is much harder than the other, give it its own lemma. (Small problems, 2026-12-02; SP #40)
 - **Prove "if and only if" in two marked parts**, $\Leftarrow$ and $\Rightarrow$, the easier one first. Open each part
@@ -164,8 +179,9 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   definition, and whether a chosen object is unique. Reserve familiar symbols for their usual meaning and use the
   field's standard ones: $\operatorname{AJ}$ for the Abel–Jacobi map, $\mathcal L$ for a line bundle, and write
   every sheaf or bundle in the same style (calligraphic $\mathcal V$, not plain $V$, next to $\mathcal L$). Never swap
-  $\phi$ and $\varphi$. Avoid jargon the editor dislikes: say "Hodge numbers", never "Hodge diamond".
-  (Small problems, 2026-12-02; SP #13, #22, #23, #24, #32, #52)
+  $\phi$ and $\varphi$; write $\varepsilon$, never $\epsilon$ (the editor's handwriting). Avoid jargon the editor
+  dislikes: say "Hodge numbers", never "Hodge diamond".
+  (Small problems, 2026-12-02; SP #13, #22, #23, #24, #32, #52, #66)
 - **For a new space, give its basic invariants** (for a surface: Hodge numbers, Picard group, intersection matrix,
   Kodaira dimension). Say where each hypothesis of a theorem is used and whether the result fails without it.
   (Small problems, 2026-12-02; SP #44, #47)

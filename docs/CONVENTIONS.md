@@ -102,8 +102,12 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   (e.g. Hodge numbers as a rhombus). (#10, #20, #24, #48; SP #24, #25)
 - **Draw diagrams, not ker/coker prose.** Give commutative squares and short exact sequences as `tikzcd` diagrams.
   Show a long exact sequence in full, one row per degree with higher cohomology above lower and the connecting map
-  going up, then say which maps are isomorphisms or zero and which spaces they are. Draw a tower of fields with the
-  Galois group of each step on its arrow. (#54; SP #27, #28, #34, #35, #37, #38)
+  going up, then say which maps are isomorphisms or zero and which spaces they are. Draw a tower of fields
+  vertically: a larger field stands above a smaller one, they are joined by plain lines (`\ar[u, no head]`, never
+  arrows or hooks), and each line carries the Galois group of the upper field over the lower one. Put a subgroup
+  (an inertia group, a kernel) as a side field, its fixed field, joined to the top by a line labelled with the
+  subgroup; a long bent line can carry the group of a whole stretch. Use `tikzcd` (the site does not render
+  `tikzpicture`). (#54; SP #27, #28, #34, #35, #37, #38; editor's field diagrams, 2026-12-08)
 - **Give abstract objects a concrete model**: e.g. state $M(\mathcal G)\cong\mathbb C^{|\mathcal G|}$ as vector
   spaces instead of describing pointwise operations; say which space ($V$ or $V_\sigma$) an object lives in. Prefer
   a natural, intrinsic description over one that depends on a choice that need not exist, and say what the object

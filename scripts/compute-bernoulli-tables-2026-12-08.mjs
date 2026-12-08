@@ -23,6 +23,17 @@ class G {
     if (this.a.isZero()) return im;
     return `${this.a.tex()}${im.startsWith("-") ? "" : "+"}${im}`;
   }
+  tableTex() {
+    if (this.a.isZero() || this.b.isZero()) return this.tex();
+    const denominator = this.a.d * this.b.d / gcd(this.a.d, this.b.d);
+    if (denominator === 1n) return this.tex();
+    const sign = this.a.n < 0n ? -1n : 1n;
+    const numerator = new G(
+      new Q(sign * this.a.n * (denominator / this.a.d)),
+      new Q(sign * this.b.n * (denominator / this.b.d)),
+    );
+    return `${sign < 0n ? "-" : ""}\\tfrac{${numerator.tex()}}{${denominator}}`;
+  }
 }
 const binom = (n, k) => { let r = 1n; for (let i = 0n; i < BigInt(k); i++) r = r * (BigInt(n) - i) / (i + 1n); return r; };
 // Bernoulli numbers with z/(e^z-1): sum_{k<m} C(m+1,k) B_k = -(m+1) B_m.
@@ -46,6 +57,43 @@ const chi5 = (a) => [zero, one, mone, mone, one][a % 5];          // quadratic, 
 const psi5 = (a) => [zero, one, I, mI, mone][a % 5];              // quartic with psi(2)=i, odd
 const psi5bar = (a) => [zero, one, mI, I, mone][a % 5];
 
+// Expand EC25's series using the Bernoulli-polynomial identity above.
+const chi1 = () => one;
+export function bernoulliCharacterTables() {
+  const families = [
+    { modulus: 3, generator: chi3, labels: ["\\chi_3^0", "\\chi_3"] },
+    { modulus: 5, generator: psi5, labels: ["\\psi^0", "\\psi", "\\psi^2", "\\psi^3"] },
+  ];
+  const characters = [];
+  const numbers = [];
+  for (const { modulus, generator, labels } of families) {
+    for (const [exponent, label] of labels.entries()) {
+      const chi = (a) => {
+        if (a % modulus === 0) return zero;
+        let value = one;
+        for (let j = 0; j < exponent; j++) value = value.mul(generator(a));
+        return value;
+      };
+      characters.push([
+        `${label}(a)`, String(modulus),
+        ...[1, 2, 3, 4].map((a) => a % modulus === 0 ? "" : chi(a).tex()),
+        chi(modulus - 1).tex(),
+      ]);
+      if (exponent > 0) numbers.push(bernoulliRow(label, modulus, chi));
+    }
+  }
+  numbers.unshift(bernoulliRow("\\mathbf 1", 1, chi1));
+  return { characters, numbers };
+}
+
+function bernoulliRow(label, conductor, chi) {
+  return [
+    `B_{n,${label}}`,
+    ...Array.from({ length: 7 }, (_, j) => genB(j + 1, conductor, chi).tableTex()),
+  ];
+}
+
+if (import.meta.main) {
 console.log("Bernoulli B_0..B_16:", B.map(String).join(", "));
 for (const [name, f, chi] of [["chi_3", 3, chi3], ["chi_5", 5, chi5], ["psi_5", 5, psi5], ["psi_5bar", 5, psi5bar]]) {
   console.log(name, Array.from({ length: 8 }, (_, n) => `n=${n}: ${genB(n, f, chi).tex()}`).join("; "));
@@ -60,3 +108,4 @@ let x = 2n;
 for (let i = 0; i < 10; i++) x = ((x - (x ** 4n - 1n) * inv((4n * x ** 3n) % MOD, MOD)) % MOD + MOD) % MOD;
 const digits = []; let y = x; for (let i = 0n; i < K; i++) { digits.push(y % P); y /= P; }
 console.log("omega(2) mod 5^8 =", x, "digits (5^0..):", digits.join(" "), "check x^4 mod 5^8:", x ** 4n % MOD, "x^2 = -1:", (x * x + 1n) % MOD === 0n);
+}

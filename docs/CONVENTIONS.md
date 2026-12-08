@@ -49,7 +49,7 @@ Every new task spec must require following this file.
 
 ## Lessons from the editor's remarks (distilled 2026-12-01 from remarks #1–#52)
 
-The nightly remark run appends to this section. Last distilled through editor message id 223 (GRH book) and 176 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
+The nightly remark run appends to this section. Last distilled through editor message id 231 (GRH book) and 183 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
 numbers are evidence, not required reading; "SP #n" is remark n of the Small problems book.
 
 - **Display the formula, do not describe it.** When a statement or definition specifies a quantity, write it as a
@@ -102,8 +102,13 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   inequalities or continuity. In a toy example that illustrates an idea, the content is the analogy; drop the
   calculation that only verifies it. (#1, #2, #44)
 - **Delete what does not earn its place**: empty lemmas, remarks that confuse more than they clarify, auxiliary
-  objects (such as a curve) that are never used later, and claims in a lemma that a definition already gives.
-  Ask whether each object appears again. (#18, #45, #52; SP #65)
+  objects (such as a curve) that are never used later, claims in a lemma that a definition already gives, a short
+  name introduced for one diagram only, and table entries that only rewrite a given object in a more complicated
+  way. Ask whether each object appears again. Use the simplest notation ($\ell=[F]$, not $c_1(\mathcal O_X(F))$).
+  (#18, #45, #52, #84; SP #65, #69, #72)
+- **Revisions must get shorter, not longer.** When a standard source proves a step concisely, cite it instead of
+  rewriting its argument, and prove only what the source does not state. When reworking a proof after a remark,
+  compare its length with the previous version; if it grew, cut. (SP #70)
 - **Choose the simplest example that is not trivial**: $2\mathbb Z\subset\mathbb Z$ rather than a rank-two lattice,
   $\mathbb Z[\zeta_3]$ rather than a messier ring; but the first case where the phenomenon is visible, e.g. the
   Teichmüller lift for $\ell=5$ written as a $5$-adic expansion, not $\omega(2)=-1$ for $\ell=3$. (#6, #7, #87)
@@ -153,9 +158,9 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   twist that makes a subbundle trivial, then one fibrewise check) and follow it; a proof that needs a page of
   scheme-theoretic bookkeeping is a sign of the wrong route. Do not explain what the reader already knows
   (intersection numbers, numerical classes): name the object and move on. (#12, #31; SP #53, #56, #69, #70, #71)
-- **Keep an order once chosen**: if generators or variables were listed as $w,n,m$, keep that order everywhere. In a
-  comparison or a list of parallel conditions, the given object comes first and the other one second in every line
-  ($\min Q=\min Q'$ and $S(Q)\subseteq S(Q')$). (#29, #94)
+- **Keep an order once chosen**: if generators or variables were listed as $w,n,m$, keep that order everywhere. "If it is
+  first, it is always first": in a comparison or a list of parallel conditions, the object named first stays first
+  in every line, so the reader remembers one pattern ($\min Q=\min Q'$ and $S(Q)\subseteq S(Q')$). (#29, #94)
 - **No unexplained numbers in a black box**: state the hypothesis in its natural generality (a fixed $a>0$ with
   $Y^{1-a}\le x\le Y^{1+a}$) rather than with magic constants. Flag a technical bound as technical in its first
   sentence so the reader can skip it. (#16, #51)
@@ -199,7 +204,8 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
 - **Collect what moves along a map in one table.** When a section computes pullbacks and pushforwards along
   $f\colon X\to Y$ (line bundles, divisors, canonical sheaves, direct images), end it with one summary display: the
   map drawn vertically on the left with the total space always on top ($X$ over $Y$: a projection points down, a
-  section points up, SP #72), then one column per object with the object on $X$ directly above
+  section points up, SP #72; the arrow is the map itself, never a functor such as $\rho^*$ drawn upwards), then
+  one column per object with the object on $X$ directly above
   its partner on $Y$, the columns grouped under "pullback" and "pushforward". Colour the computed entries
   (`\color{orange}{...}`) so the reader sees at once what was given and what was derived, and name the result behind
   each column right below the display. Use an `array` with `|` between the groups. (Editor's notes on cyclic

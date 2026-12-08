@@ -12,10 +12,14 @@
   $P_F=\operatorname{Gal}(F^{\mathrm{sep}}/F^{\mathrm{tr}})$ for wild inertia,
   $\operatorname{Gal}(F^{\mathrm{ur}}/F)\cong\widehat\Z\ni\sigma$,
   $\operatorname{Gal}(F^{\mathrm{tr}}/F^{\mathrm{ur}})\cong\widehat\Z^{(p)}\ni\tau$ and
-  $\operatorname{Gal}(F^{\mathrm{tr}}/F)\cong\widehat\Z^{(p)}\rtimes\widehat\Z$ with $\sigma^{-1}\tau\sigma=\tau^q$;
+  $\operatorname{Gal}(F^{\mathrm{tr}}/F)\cong\widehat\Z^{(p)}\rtimes\widehat\Z$ with $\sigma\tau\sigma^{-1}=\tau^q$ for the
+  arithmetic Frobenius $\sigma$ ($\sigma^{-1}\tau\sigma=\tau^q$ if $\sigma$ is the geometric one);
   on the abelian side $\operatorname{Gal}(F^{\mathrm{ab}}/F)\cong\widehat{F^\times}$,
   $\operatorname{Gal}(F^{\mathrm{ab}}/F^{\mathrm{ur}})\cong\mathcal O_F^\times$ and $U_F^{(1)}$ for the
   principal units. Use $\mathbb Q_p$ as the model case. Prefer these names over ad hoc ones in field diagrams.
+  Appendix C (chapter `NB22`, "Extensions of nonarchimedean local fields") states all of this with references:
+  notation `NB27`, finite extensions `NB28`, unramified/tame `NB29`, standard extensions `NB2F`, their Galois groups
+  `NB2G`, the field diagram `NB2H`, ramification groups `NB2J`, `NB2K`, `NB2M`. Cite these tags instead of restating the facts.
 
 ## Chapter organization
 

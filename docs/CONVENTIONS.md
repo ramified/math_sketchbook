@@ -49,7 +49,7 @@ Every new task spec must require following this file.
 
 ## Lessons from the editor's remarks (distilled 2026-12-01 from remarks #1–#52)
 
-The nightly remark run appends to this section. Last distilled through editor message id 231 (GRH book) and 183 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
+The nightly remark run appends to this section. Last distilled through editor message id 231 (GRH book) and 191 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
 numbers are evidence, not required reading; "SP #n" is remark n of the Small problems book.
 
 - **Display the formula, do not describe it.** When a statement or definition specifies a quantity, write it as a
@@ -93,7 +93,12 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   specialize to the case at hand, and say exactly what the generality is ($\operatorname{Num}$ needs a proper
   scheme over a field). Do not put a very special case inside a general proposition: give it its own listed
   example. If a result is a special case of a general lemma in the book, its proof applies that lemma in a line or
-  two. (#58, #59, #67, #72; SP #60, #61, #67)
+  two, saying what the lemma's data are in this case (which bundle, which basis element is which curve); never
+  reprove it. A formula that is a special case of another part of the same result (a self-intersection as the
+  case $D_1=D_2$) is not a separate claim: put it as "In particular" after the general formula. Give a general
+  construction (a quotient by an involution, a blow-up) its own section, stated with no special geometry of the
+  example, so it can cite the literature and apply to other cases (Kummer surfaces), then specialize.
+  (#58, #59, #67, #72; SP #60, #61, #67, #73–#77)
 - **Motivation starts from what the reader already knows at that point of the book.** No forward references to later
   chapters or outside papers in a Motivation result. Before defining an auxiliary object (a weighted count, a gain),
   say in plain words what problem it solves in the estimate; the reader should know why it exists before reading

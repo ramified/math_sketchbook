@@ -430,17 +430,27 @@
       const update = previewSelections.get(node);
       if (!update) continue;
       if (!preview || preview === node) update(selection, range, { clientY, mirror, place });
-      return;
+      return true;
     }
+    return false;
   }
 
-  document.addEventListener("selectionchange", (event) => {
-    if (event.target !== document || previewSelectionFrame !== null) return;
+  // Touch devices (iPad): selection handles fire only selectionchange, and Safari may dispatch it to a focused
+  // textarea instead of the document. Accept it from any target; updatePreviewSelection ignores selections that
+  // are not inside a registered preview.
+  const coarsePointer = matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0;
+  // A selection inside a source textarea (e.g. after it was mirrored there and the handles are dragged) updates the
+  // offer of that textarea.
+  const textareaSelections = new WeakMap();
+  document.addEventListener("selectionchange", () => {
+    if (previewSelectionFrame !== null) return;
     previewSelectionFrame = requestAnimationFrame(() => {
       previewSelectionFrame = null;
-      updatePreviewSelection();
+      if (updatePreviewSelection()) return;
+      const active = document.activeElement;
+      if (active && textareaSelections.has(active) && active.selectionEnd > active.selectionStart) textareaSelections.get(active)();
     });
-  });
+  }, true);
 
   function wireRemarkSelection({ preview, controls, getSource, getTarget, textarea }) {
     const button = controls.querySelector(".remark-selection");
@@ -467,8 +477,10 @@
     }
     if (textarea) {
       for (const event of ["select", "mouseup", "keyup", "input"]) textarea.addEventListener(event, fromTextarea);
+      textareaSelections.set(textarea, () => { if (!form) fromTextarea(); });
     }
-    let mousePointer = true;
+    // Mirror a preview selection into the source only for a real mouse; on touch it would move the selection away.
+    let mousePointer = !coarsePointer;
     preview.addEventListener("pointerdown", (event) => {
       mousePointer = event.pointerType === "mouse";
     });
@@ -501,10 +513,14 @@
       placeOffer(event.clientY);
       fromPreview(event.target.closest(".katex-display, .math-display")?.querySelector(mathSource)?.textContent, mousePointer);
     });
-    button.addEventListener("pointerdown", () => {
-      // Capture a pending handle change before the tap can collapse the selection.
-      if (previewSelectionFrame !== null && selectedInPreview) updatePreviewSelection({ preview, place: false });
-    });
+    // Read the current selection when the button is touched, before the tap can collapse it, even if no
+    // selectionchange reached us; a collapsed selection keeps the last quote.
+    const readNow = () => {
+      if (updatePreviewSelection({ preview, place: false })) return;
+      if (textarea && document.activeElement === textarea && textarea.selectionEnd > textarea.selectionStart) fromTextarea();
+    };
+    button.addEventListener("pointerdown", readNow);
+    button.addEventListener("touchstart", readNow, { passive: true });
     button.addEventListener("click", () => {
       if (!anchor || form) return;
       if (anchor.field === "proof" && !anchor.proof_id) {
@@ -637,7 +653,9 @@
       form.querySelector(".reading-cancel").addEventListener("click", dismiss);
       clearOffer();
       wirePreview(input, false, target);
-      input.focus();
+      // On touch devices focusing would raise the keyboard and keep the textarea focused while the editor selects
+      // text in the preview; tap the source to type.
+      if (!coarsePointer) input.focus();
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
         const enabled = form.querySelectorAll("button, textarea");

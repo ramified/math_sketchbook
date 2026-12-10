@@ -49,7 +49,7 @@ Every new task spec must require following this file.
 
 ## Lessons from the editor's remarks (distilled 2026-12-01 from remarks #1–#52)
 
-The nightly remark run appends to this section. Last distilled through editor message id 231 (GRH book) and 191 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
+The nightly remark run appends to this section. Last distilled through editor message id 231 (GRH book) and 197 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
 numbers are evidence, not required reading; "SP #n" is remark n of the Small problems book.
 
 - **Display the formula, do not describe it.** When a statement or definition specifies a quantity, write it as a
@@ -168,7 +168,8 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   in every line, so the reader remembers one pattern ($\min Q=\min Q'$ and $S(Q)\subseteq S(Q')$). (#29, #94)
 - **No unexplained numbers in a black box**: state the hypothesis in its natural generality (a fixed $a>0$ with
   $Y^{1-a}\le x\le Y^{1+a}$) rather than with magic constants. Flag a technical bound as technical in its first
-  sentence so the reader can skip it. (#16, #51)
+  sentence so the reader can skip it. Drop every hypothesis the proof does not use; if a degenerate case (a zero
+  degree, an empty set) still satisfies the formula, include it instead of excluding it. (#16, #51; SP #78)
 - **Put the idea in the proof, not in the statement.** A statement contains the claim only; the idea paragraph opens
   the proof. (#38)
 - **Give maps and bijections as displays**: domain, codomain, then the formula on the next line; write a bijection as

@@ -49,7 +49,7 @@ Every new task spec must require following this file.
 
 ## Lessons from the editor's remarks (distilled 2026-12-01 from remarks #1–#52)
 
-The nightly remark run appends to this section. Last distilled through editor message id 231 (GRH book) and 205 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
+The nightly remark run appends to this section. Last distilled through editor message id 231 (GRH book) and 207 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
 numbers are evidence, not required reading; "SP #n" is remark n of the Small problems book.
 
 - **Display the formula, do not describe it.** When a statement or definition specifies a quantity, write it as a
@@ -119,7 +119,12 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   (#18, #45, #52, #84; SP #65, #69, #72)
 - **Revisions must get shorter, not longer.** When a standard source proves a step concisely, cite it instead of
   rewriting its argument, and prove only what the source does not state. When reworking a proof after a remark,
-  compare its length with the previous version; if it grew, cut. (SP #70)
+  compare its length with the previous version; if it grew, cut. Short never means skipping a key step: every
+  step the editor would ask "why?" about is written out. If a proof cannot be both short and complete, the
+  statement or the logic is badly designed: move a claim the proof establishes into the statement, define once a
+  notion used twice (with a diagram), and restructure the proof into named steps, instead of padding or cutting.
+  Define every phrase of private jargon ("a map inducing scalars") where it first appears. (SP #70, #82, #83;
+  editor's instruction of 2026-12-11)
 - **Choose the simplest example that is not trivial**: $2\mathbb Z\subset\mathbb Z$ rather than a rank-two lattice,
   $\mathbb Z[\zeta_3]$ rather than a messier ring; but the first case where the phenomenon is visible, e.g. the
   Teichmüller lift for $\ell=5$ written as a $5$-adic expansion, not $\omega(2)=-1$ for $\ell=3$. (#6, #7, #87)

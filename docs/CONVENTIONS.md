@@ -49,7 +49,7 @@ Every new task spec must require following this file.
 
 ## Lessons from the editor's remarks (distilled 2026-12-01 from remarks #1–#52)
 
-The nightly remark run appends to this section. Last distilled through editor message id 231 (GRH book) and 202 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
+The nightly remark run appends to this section. Last distilled through editor message id 231 (GRH book) and 205 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
 numbers are evidence, not required reading; "SP #n" is remark n of the Small problems book.
 
 - **Display the formula, do not describe it.** When a statement or definition specifies a quantity, write it as a
@@ -59,7 +59,9 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   an unexplained equality or "in particular" with no visible reason will be questioned. A proof step that invokes a
   property ("the sequence would split", "the composite is a nonzero constant") names the map that has it and
   displays the identity proving it; when a new map has the same source and target as a map already in the text,
-  say whether they coincide and, if not, which property of the new one is used. Never point with a bare
+  say whether they coincide and, if not, which property of the new one is used. A claim that every object of a
+  kind (every automorphism) comes from a construction proves that each one does, by the universal property or
+  adjunction that produces it, not only that the construction gives some. Never point with a bare
   "this" or "the symbols in parentheses": name the object. Write every set in set-builder form in a display (a fixed
   field as $\Q(\mu_N)^H$ with $H$ in set form), every list of conditions in a `cases` environment with parallel
   conditions, and every logical step that the reader must follow ("finitely many summands are nonzero") as a
@@ -67,7 +69,7 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   that passes through several identifications is a displayed chain of isomorphisms, never a paragraph of sentences
   ("X identifies these with Y"). Call a class by its standard symbol ($\xi=c_1(\mathcal O_X(1))$ and where it lives),
   not by words ("the class of the line bundle").
-  (#25, #56, #61, #68, #69, #74, #78, #79, #82, #83, #86, #93, #94, #96; SP #29, #41, #43, #51, #69, #81)
+  (#25, #56, #61, #68, #69, #74, #78, #79, #82, #83, #86, #93, #94, #96; SP #29, #41, #43, #51, #69, #81, #82)
 - **Every term a bachelor student may not know gets an unlisted (hidden) definition linked from the term**, at its
   first use in a statement: Schwartz space, metaplectic group, automorphic form, genus, dual pair, real cutoff and so
   on. This includes the standard tools of the field, which the editor asks for every time: invariants $M^G$,

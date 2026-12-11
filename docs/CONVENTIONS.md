@@ -49,7 +49,7 @@ Every new task spec must require following this file.
 
 ## Lessons from the editor's remarks (distilled 2026-12-01 from remarks #1–#52)
 
-The nightly remark run appends to this section. Last distilled through editor message id 231 (GRH book) and 207 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
+The nightly remark run appends to this section. Last distilled through editor message id 231 (GRH book) and 211 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
 numbers are evidence, not required reading; "SP #n" is remark n of the Small problems book.
 
 - **Display the formula, do not describe it.** When a statement or definition specifies a quantity, write it as a
@@ -90,9 +90,11 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   $d+1$"). Use one letter for one object throughout a book: $B$ is the base space (of any bundle, not only a
   curve), so a bundle is never also called $B$; once a symbol is chosen for a kind of object (a section of a bundle),
   change it in every result of the book, not only in the one remarked on. Call a defined notion by its defined
-  name, with no extra adjective ("numerator", not "signed numerator"). When an underived functor stands where a
+  name, with no extra adjective ("numerator", not "signed numerator"). When two statements about similar objects on
+  different spaces look contradictory, say which space each one is about and explain in a remark how one turns into
+  the other. When an underived functor stands where a
   derived one is natural (a pushforward, a pullback), say what the derived functor is and why its higher terms
-  vanish. (#66, #78, #91; SP #26, #42, #62, #66, #68)
+  vanish. (#66, #78, #91; SP #26, #42, #62, #66, #68, #85)
 - **General first, then specialize.** State a definition or result in its natural generality (the Picard group of
   any scheme, the length of a module over any ring, the Tate twist $(n)$ for every $n\in\Z$, restriction along any
   finite Galois extension, all cohomology groups of a twist rather than only its global sections) and then
@@ -235,6 +237,8 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   dislikes: say "Hodge numbers", never "Hodge diamond".
   (Small problems, 2026-12-02; SP #13, #22, #23, #24, #32, #52, #66)
 - **For a new space, give its basic invariants** (for a surface: Hodge numbers, Picard group, intersection matrix,
-  Kodaira dimension). Say where each hypothesis of a theorem is used and whether the result fails without it.
-  (Small problems, 2026-12-02; SP #44, #47)
+  Kodaira dimension) and show how each one is computed. A general construction (a quotient, a blow-up) states and
+  proves the formula for every invariant, the Hodge numbers included, so that each example only applies it. Say where
+  each hypothesis of a theorem is used and whether the result fails without it.
+  (Small problems, 2026-12-02; SP #44, #47, #84)
 - **When deleting or retagging a result, fix every reference to it**, and say so in the reply. (SP #5)

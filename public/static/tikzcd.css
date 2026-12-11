@@ -58,10 +58,12 @@
   line-height: 0;
 }
 
-/* KaTeX places sub- and superscripts inside .vlist assuming its own line-height; with the
-   zero line-height above, WebKit (Safari, iPad) lifts subscripts such as X/B far too high.
-   The .vlist has an explicit height, so this does not change the size of the node. */
-.tikzcd .katex .vlist {
+/* KaTeX sets a sub- or superscript as an inline table (.vlist-t). The zero line-height above empties
+   the cell .vlist-s, the only one with text. WebKit (Safari, iPad) ignores cells without content when
+   it looks for the table's baseline, so it puts the bottom of the second row on the baseline and lifts
+   a subscript such as X/B by its whole depth. The table has explicit heights, so restoring KaTeX's own
+   line-height in all of it does not change the size of the node. */
+.tikzcd .katex .vlist-t {
   line-height: 1.2;
 }
 

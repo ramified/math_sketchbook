@@ -49,7 +49,7 @@ Every new task spec must require following this file.
 
 ## Lessons from the editor's remarks (distilled 2026-12-01 from remarks #1–#52)
 
-The nightly remark run appends to this section. Last distilled through editor message id 231 (GRH book) and 211 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
+The nightly remark run appends to this section. Last distilled through editor message id 231 (GRH book) and 218 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
 numbers are evidence, not required reading; "SP #n" is remark n of the Small problems book.
 
 - **Display the formula, do not describe it.** When a statement or definition specifies a quantity, write it as a
@@ -204,7 +204,10 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   Keep chapters independent: an object another chapter needs (such as a window of scales) gets its own definition
   that can be cited and used as a black box, with what it must satisfy and why it is needed. The standard structure
   of a new object that later proofs use (the short exact sequence of a twist modulo $\ell$) belongs in its
-  definition, so proofs cite it instead of restating it. (#66, #88; SP #59)
+  definition, so proofs cite it instead of restating it. Put a result in the section whose objects it needs: results
+  that do not use a section's construction come before that section, in a section of their own if necessary, and an
+  auxiliary fact needed only for a construction (a lift, a fixed-point count) goes into the section of that
+  construction. (#66, #88; SP #59, #86, #87)
 - **Split the key step** into separate lemmas with a short motivation and named proof steps. If one proof part needs
   several steps, or one part is much harder than the other, give it its own lemma. A general fact stated inside a
   proof ("in general, ...") becomes its own hidden proposition before the result, linked from the proof.
@@ -238,7 +241,11 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   (Small problems, 2026-12-02; SP #13, #22, #23, #24, #32, #52, #66)
 - **For a new space, give its basic invariants** (for a surface: Hodge numbers, Picard group, intersection matrix,
   Kodaira dimension) and show how each one is computed. A general construction (a quotient, a blow-up) states and
-  proves the formula for every invariant, the Hodge numbers included, so that each example only applies it. Say where
-  each hypothesis of a theorem is used and whether the result fails without it.
-  (Small problems, 2026-12-02; SP #44, #47, #84)
+  proves the formula for every invariant, the Hodge numbers included, so that each example only applies it. When the
+  answer depends on a group action, the action is the content: give a basis of each space, the action on it and the
+  reason for each sign, and keep the formal comparison steps short. Show the invariants of all the spaces in the
+  construction side by side, one column per space in the order of the construction (the original, the blow-up, the
+  quotient). For a parameter space, describe the natural special loci and their intersections, at least by their
+  dimensions. Say where each hypothesis of a theorem is used and whether the result fails without it.
+  (Small problems, 2026-12-02; SP #44, #47, #84, #88)
 - **When deleting or retagging a result, fix every reference to it**, and say so in the reply. (SP #5)

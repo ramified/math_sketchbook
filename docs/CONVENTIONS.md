@@ -49,7 +49,7 @@ Every new task spec must require following this file.
 
 ## Lessons from the editor's remarks (distilled 2026-12-01 from remarks #1–#52)
 
-The nightly remark run appends to this section. Last distilled through editor message id 231 (GRH book) and 218 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
+The nightly remark run appends to this section. Last distilled through editor message id 231 (GRH book) and 232 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
 numbers are evidence, not required reading; "SP #n" is remark n of the Small problems book.
 
 - **Display the formula, do not describe it.** When a statement or definition specifies a quantity, write it as a
@@ -68,8 +68,10 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   displayed inequality. When a step turns an inequality into an equality (the valuation of a sum), say why. A proof
   that passes through several identifications is a displayed chain of isomorphisms, never a paragraph of sentences
   ("X identifies these with Y"). Call a class by its standard symbol ($\xi=c_1(\mathcal O_X(1))$ and where it lives),
-  not by words ("the class of the line bundle").
-  (#25, #56, #61, #68, #69, #74, #78, #79, #82, #83, #86, #93, #94, #96; SP #29, #41, #43, #51, #69, #81, #82)
+  not by words ("the class of the line bundle"). In proofs, prefer displays to inline math: every defining formula
+  of an auxiliary map or polynomial, every key identity and every computed value gets its own display; inline math
+  is for naming symbols and short conditions. A proof with a long paragraph of inline formulas will be sent back.
+  (#25, #56, #61, #68, #69, #74, #78, #79, #82, #83, #86, #93, #94, #96; SP #29, #41, #43, #51, #69, #81, #82, #91)
 - **Every term a bachelor student may not know gets an unlisted (hidden) definition linked from the term**, at its
   first use in a statement: Schwartz space, metaplectic group, automorphic form, genus, dual pair, real cutoff and so
   on. This includes the standard tools of the field, which the editor asks for every time: invariants $M^G$,
@@ -105,8 +107,12 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   reprove it. A formula that is a special case of another part of the same result (a self-intersection as the
   case $D_1=D_2$) is not a separate claim: put it as "In particular" after the general formula. Give a general
   construction (a quotient by an involution, a blow-up) its own section, stated with no special geometry of the
-  example, so it can cite the literature and apply to other cases (Kummer surfaces), then specialize.
-  (#58, #59, #67, #72; SP #60, #61, #67, #73–#77)
+  example, so it can cite the literature and apply to other cases (Kummer surfaces), then specialize. This holds
+  for standard tools too (derivations and Kähler differentials for any ring map and module, not only for $\C/\Q$):
+  go all the way to the textbook generality, not halfway. Give each lemma the largest natural range of its
+  parameters (linearity over all algebraic numbers, not only over $\Q$) so that every later use is covered; when a
+  later proof needs a case the lemma does not state, generalize the lemma instead of leaving the gap.
+  (#58, #59, #67, #72; SP #60, #61, #67, #73–#77, #90, #92)
 - **Motivation starts from what the reader already knows at that point of the book.** No forward references to later
   chapters or outside papers in a Motivation result. Before defining an auxiliary object (a weighted count, a gain),
   say in plain words what problem it solves in the estimate; the reader should know why it exists before reading
@@ -125,8 +131,11 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   step the editor would ask "why?" about is written out. If a proof cannot be both short and complete, the
   statement or the logic is badly designed: move a claim the proof establishes into the statement, define once a
   notion used twice (with a diagram), and restructure the proof into named steps, instead of padding or cutting.
-  Define every phrase of private jargon ("a map inducing scalars") where it first appears. (SP #70, #82, #83;
-  editor's instruction of 2026-12-11)
+  A proposition whose proof runs over about a screen is split: each step with a statement of its own becomes a
+  small lemma before it, and the proposition's proof only combines them. When a value is "forced" or a
+  construction "works", say why in one displayed line and add a small example. Define every phrase of private
+  jargon ("a map inducing scalars") where it first appears. (SP #70, #82, #83, #88, #91; editor's instruction of
+  2026-12-11)
 - **Choose the simplest example that is not trivial**: $2\mathbb Z\subset\mathbb Z$ rather than a rank-two lattice,
   $\mathbb Z[\zeta_3]$ rather than a messier ring; but the first case where the phenomenon is visible, e.g. the
   Teichmüller lift for $\ell=5$ written as a $5$-adic expansion, not $\omega(2)=-1$ for $\ell=3$. (#6, #7, #87)
@@ -144,7 +153,8 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
 - **Draw it when a picture is cheap**: lattices, number lines of filtrations, theta coefficients as points on
   circles, growth of coefficients. Put objects to be compared in one coordinate system at the same scale, centre the
   origin, and place larger objects higher in a filtration picture. Show arrays of invariants in their usual shape
-  (e.g. Hodge numbers as a rhombus). (#10, #20, #24, #48; SP #24, #25)
+  (Hodge numbers as a rhombus), also in a general statement with symbolic entries, and put the shapes to be
+  compared side by side so that what changes is visible. (#10, #20, #24, #48; SP #24, #25, #84)
 - **Prove with a chain of commutative diagrams, the editor's own style.** Draw the statement's maps as a diagram
   (spaces in one column, a general point and the marked point in the next columns, `mapsto` arrows). In the proof,
   put each step in its own commutative square (a map, then its differential, then a compatible map), say in one

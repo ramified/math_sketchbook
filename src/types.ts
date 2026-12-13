@@ -88,12 +88,28 @@ export interface User {
   role: Role;
 }
 
+export interface PartRow {
+  id: number;
+  tag: string;
+  title: string;
+  short_title: string;
+  description: string;
+  intro_tex: string;
+  intro_html_cache: string | null;
+  position: number;
+  revision: number;
+  created_at: string;
+  updated_at: string;
+  updated_by: string | null;
+}
+
 export interface SectionRow {
   id: number;
   tag: string;
   parent_id: number | null;
   kind: "chapter" | "section";
   appendix: number;
+  part_id: number | null;
   title: string;
   intro_tex: string;
   intro_html_cache: string | null;

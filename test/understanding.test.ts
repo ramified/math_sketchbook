@@ -9,14 +9,14 @@ import { chapterPage, homePage, knowlResult, knowlSection, resultPage, sectionPa
 const tag = "8JT2";
 const entry: Entry = {
   id: 1, tag, kind: "result", number: "1.1.1", label: "Lemma 1.1.1", title: "A result",
-  parentId: 2, hidden: false, listed: true,
+  parentId: 2, partId: null, hidden: false, listed: true,
 };
 const section: SectionRow = {
-  id: 2, tag: "SEC1", kind: "section", parent_id: 3, appendix: 0, title: "A section", position: 1,
+  id: 2, tag: "SEC1", kind: "section", parent_id: 3, appendix: 0, part_id: null, title: "A section", position: 1,
   intro_tex: "", intro_html_cache: "<p>The introduction.</p>", revision: 1, updated_at: "", updated_by: null,
 };
 const sectionEntry: Entry = {
-  id: section.id, tag: section.tag, kind: "section", parentId: section.parent_id,
+  id: section.id, tag: section.tag, kind: "section", parentId: section.parent_id, partId: null,
   number: "1.1", label: "Section 1.1", title: section.title, hidden: false, listed: true,
 };
 const result: ResultRow = {
@@ -34,7 +34,7 @@ function context(fold_drafts?: string): Ctx {
   return {
     env: {} as Ctx["env"], db: {} as D1Database, settings: fold_drafts === undefined ? {} : { fold_drafts }, macros: {},
     book: {
-      chapters: [], sectionsOf: new Map(), resultsOf: new Map(),
+      parts: [], chapters: [], chaptersOf: new Map(), sectionsOf: new Map(), resultsOf: new Map(),
       byTag: new Map([[tag, entry], [section.tag, sectionEntry]]), sectionById: new Map([[section.id, sectionEntry]]),
     },
   };
@@ -82,7 +82,7 @@ test("section folds and contents hide drafts without changing result numbers", a
   ];
   const sections = [{ ...section, id: 3, tag: "CH01", kind: "chapter", parent_id: null }, section];
   const db = {
-    prepare: (sql: string) => ({ results: sql.includes("FROM sections") ? sections : results }),
+    prepare: (sql: string) => ({ results: sql.includes("FROM sections") ? sections : sql.includes("FROM results") ? results : [] }),
     batch: async (statements: unknown[]) => statements,
   } as unknown as D1Database;
   const book = await loadBook(db, false);

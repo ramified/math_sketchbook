@@ -1,11 +1,11 @@
 import { html, raw, type SafeHtml } from "../html.ts";
-import { type Ctx, type Entry, bookSections, introHtml, titleHtml, typeName } from "../book.ts";
+import { type Ctx, type Entry, bookSections, introHtml, refLabel, titleHtml, typeName } from "../book.ts";
 import { escapeHtml, renderTex } from "../latex.ts";
 import { loadAliasContext } from "../store.ts";
 import { isTag } from "../tags.ts";
 import {
   RESULT_TYPES, PROOF_STATUSES, GENERATORS, STATUS_BADGES, UNDERSTANDING_LEVELS, UNDERSTANDING_LABELS,
-  REMARK_STATUSES, REMARK_STATUS_LABELS, type ProofRow, type Remark, type RemarkField, type RenderedRemark, type ResultRow, type SectionRow,
+  REMARK_STATUSES, REMARK_STATUS_LABELS, type PartRow, type ProofRow, type Remark, type RemarkField, type RenderedRemark, type ResultRow, type SectionRow,
   type UnderstandingLevel, type User,
 } from "../types.ts";
 import { layout } from "./layout.ts";
@@ -24,8 +24,21 @@ function jsonScript(id: string, data: unknown): SafeHtml {
   return raw(`<script type="application/json" id="${id}">${s}</script>`);
 }
 
-function options<T extends string | number>(items: readonly { value: T; label: string }[], selected: T | undefined): SafeHtml[] {
-  return items.map((i) => html`<option value="${i.value}"${i.value === selected ? raw(" selected") : ""}>${i.label}</option>`);
+function options<T extends string | number>(items: readonly { value: T; label: string; partId?: number | null }[], selected: T | undefined): SafeHtml[] {
+  return items.map((i) => html`<option value="${i.value}"${i.value === selected ? raw(" selected") : ""}${i.partId === undefined ? "" : html` data-part-id="${i.partId ?? ""}"`}>${i.label}</option>`);
+}
+
+function partOptions(ctx: Ctx, selected: number | null): SafeHtml[] {
+  return options([
+    ...ctx.book.parts.map((p) => ({ value: String(p.id), label: p.title, partId: p.id })),
+    { value: "", label: "No book", partId: null },
+  ], selected === null ? "" : String(selected));
+}
+
+export function editorLabel(ctx: Ctx, entry: Entry, label = entry.label): string {
+  if (!ctx.book.parts.length || entry.kind === "part") return label;
+  const part = ctx.book.parts.find((p) => p.id === entry.partId);
+  return `${part ? part.shortTitle || part.title : "Other chapters"} · ${label}`;
 }
 
 function texPair(name: string, value: string, rows = 8, label = "", anchor?: string): SafeHtml {
@@ -47,14 +60,16 @@ function editorNavigation(ctx: Ctx, entries: Entry[], tag: string, url: (entry: 
   if (index < 0 || entries.length < 2) return html``;
   const link = (entry: Entry | undefined, direction: "prev" | "next") => {
     if (!entry) return html`<span></span>`;
-    const label = entry.kind === "result" ? entry.label : entry.number;
-    return html`<a href="${url(entry)}" data-edit-direction="${direction}">${direction === "prev" ? "← Previous" : "Next"}${unit ? " " + unit : ""}: ${label}${entry.title ? html` ${raw(titleHtml(ctx, entry.title))}` : ""}${direction === "next" ? " →" : ""}</a>`;
+    const label = editorLabel(ctx, entry, entry.kind === "result" ? entry.label : entry.number);
+    return html`<a href="${url(entry)}" data-edit-direction="${direction}">${direction === "prev" ? "← Previous" : "Next"}${unit ? " " + unit : ""}: ${label}${entry.title ? html` ${raw(titleHtml(ctx, entry.title, entry.partId))}` : ""}${direction === "next" ? " →" : ""}</a>`;
   };
   return html`<nav class="prevnext editor-prevnext" aria-label="Editor navigation">${link(entries[index - 1], "prev")}${link(entries[index + 1], "next")}</nav>`;
 }
 
 function sectionNavigation(ctx: Ctx, s: SectionRow, read = false): SafeHtml {
-  return editorNavigation(ctx, s.kind === "chapter" ? ctx.book.chapters : bookSections(ctx.book), s.tag,
+  const partId = ctx.book.byTag.get(s.tag)?.partId ?? null;
+  const entries = s.kind === "chapter" ? ctx.book.chaptersOf.get(partId) ?? [] : bookSections(ctx.book, partId);
+  return editorNavigation(ctx, entries, s.tag,
     (entry) => `/edit/section/${entry.tag}${read ? "/read" : ""}`, s.kind);
 }
 
@@ -81,7 +96,7 @@ const remarkTokens = new RegExp([
   /(?<word>[\p{L}\p{N}\p{M}_]+)/u,
 ].map((pattern) => pattern.source).join("|"), "gu");
 
-function renderRemarkBody(ctx: Ctx, source: string, aliases: ReadonlyMap<string, string>): string {
+function renderRemarkBody(ctx: Ctx, source: string, aliases: ReadonlyMap<string, string>, partId?: number | null): string {
   let end = 0;
   let out = "";
   for (const match of source.matchAll(remarkTokens)) {
@@ -106,8 +121,9 @@ function renderRemarkBody(ctx: Ctx, source: string, aliases: ReadonlyMap<string,
       const key = reference ?? (word && isTag(word) ? word : "");
       const entry = ctx.book.byTag.get(reference === undefined ? key : aliases.get(key) ?? key);
       if (entry) {
-        const tooltip = entry.title ? `${entry.label} — ${entry.title}` : entry.label;
-        out += html`<a href="/tag/${entry.tag}" target="_blank" rel="noopener" title="${tooltip}">${words ?? (ref === undefined ? token : entry.label)}</a>`.value;
+        const label = refLabel(ctx.book, entry, partId);
+        const tooltip = entry.title && entry.kind !== "part" ? `${label} — ${entry.title}` : label;
+        out += html`<a href="/tag/${entry.tag}" target="_blank" rel="noopener" title="${tooltip}">${words ?? (ref === undefined ? token : label)}</a>`.value;
         continue;
       }
     }
@@ -126,10 +142,10 @@ export async function renderRemarks(ctx: Ctx, remarks: Remark[]): Promise<Render
     const field = remark.field === "general" && kind === "section" ? "intro" : remark.field;
     return {
       ...remark,
-      target_label: entry ? `${entry.label} — ${tag}` : tag,
+      target_label: entry ? `${editorLabel(ctx, entry)} — ${tag}` : tag,
       target_href: `/edit/${kind}/${tag}#remark-${remark.id}`,
       target_anchor: remarkAnchor(tag, field, remark.proof_id),
-      messages: remark.messages.map((message) => ({ ...message, body_html: renderRemarkBody(ctx, message.body, aliasToTag) })),
+      messages: remark.messages.map((message) => ({ ...message, body_html: renderRemarkBody(ctx, message.body, aliasToTag, entry?.partId) })),
     };
   });
 }
@@ -196,7 +212,12 @@ function remarksPanel(tag: string, kind: "result" | "section" | "read"): SafeHtm
 </section>`;
 }
 
-export function remarksPage(ctx: Ctx, remarks: RenderedRemark[], status: string, chapter: string): string {
+export function remarksPage(ctx: Ctx, remarks: RenderedRemark[], status: string, chapter: string, part: string): string {
+  const chapterOptions = (chapters: Entry[]) => options(chapters.map((ch) => ({ value: ch.tag, label: `${ch.number} ${ch.title}` })), chapter);
+  const group = (id: number | null, label: string) => {
+    const chapters = ctx.book.chaptersOf.get(id) ?? [];
+    return chapters.length ? html`<optgroup label="${label}">${chapterOptions(chapters)}</optgroup>` : "";
+  };
   return page(ctx, "Remarks for AI", html`<h1>${remarksHeading}</h1>
 <form class="remark-filters" method="get" action="/edit/remarks">
   <label>Status <select name="status">${options([
@@ -205,20 +226,23 @@ export function remarksPage(ctx: Ctx, remarks: RenderedRemark[], status: string,
     ...REMARK_STATUSES.map((value) => ({ value, label: REMARK_STATUS_LABELS[value] })),
     { value: "parked", label: "Parked" },
   ], status)}</select></label>
-  <label>Chapter <select name="chapter">${options([
-    { value: "", label: "All chapters" }, ...ctx.book.chapters.map((ch) => ({ value: ch.tag, label: `${ch.number} ${ch.title}` })),
-  ], chapter)}</select></label>
+  ${ctx.book.parts.length ? html`<label>Book <select name="part">${options([
+    { value: "", label: "All books" }, ...ctx.book.parts.map((p) => ({ value: p.tag, label: p.title })),
+  ], part)}</select></label>` : ""}
+  <label>Chapter <select name="chapter">${options([{ value: "", label: "All chapters" }], chapter)}
+    ${ctx.book.parts.length ? html`${ctx.book.parts.map((p) => group(p.id, p.title))}${group(null, "Other chapters")}` : chapterOptions(ctx.book.chapters)}
+  </select></label>
   <button type="submit">Filter</button>
 </form>
 <section id="remarks-overview" data-status="${status}">
 <p class="muted remark-empty"${remarks.length ? raw(" hidden") : ""}>No remarks match these filters.</p>
 <ul class="remarks-list">${remarks.map((remark) => {
-    const title = ctx.book.byTag.get(remark.target_tag)?.title;
+    const entry = ctx.book.byTag.get(remark.target_tag);
     const badge = remark.parked ? "parked" : remark.status;
     return html`<li class="remark-row${remark.parked ? " parked" : ""}" id="remark-${remark.id}" data-id="${remark.id}">
   <div class="remark-meta">
     <a href="${remark.target_href}">${remark.target_label}</a> · ${remark.field}${remark.proof_id === null ? "" : ` #${remark.proof_id}`}
-    ${title ? html` · ${raw(titleHtml(ctx, title))}` : ""}
+    ${entry?.title ? html` · ${raw(titleHtml(ctx, entry.title, entry.partId))}` : ""}
     <span class="remark-badge" data-status="${badge}">${remarkStatusLabels[badge]}</span>
     ${remark.anchor_ok ? "" : html`<span class="remark-lost">Anchor lost</span>`}
   </div>
@@ -239,24 +263,24 @@ function markAll(tag: string, kind: "chapter" | "section"): SafeHtml {
 
 export function dashboardPage(ctx: Ctx, user: User): string {
   const typeOpts = options(resultTypeOptions, "lemma");
-  const chapters = ctx.book.chapters.map((ch) => {
+  const chapters = (entries: Entry[]) => entries.map((ch) => {
     const sections = ctx.book.sectionsOf.get(ch.id) ?? [];
     const counts = { clear: 0, partial: 0, unclear: 0 };
     for (const s of sections) {
       for (const r of ctx.book.resultsOf.get(s.id) ?? []) counts[r.understanding ?? "unclear"]++;
     }
     return html`<li class="toc-chapter">
-  <span class="num">${ch.number}</span> ${raw(titleHtml(ctx, ch.title))} <a class="edit-link" href="/edit/section/${ch.tag}">edit</a>
+  <span class="num">${ch.number}</span> ${raw(titleHtml(ctx, ch.title, ch.partId))} <a class="edit-link" href="/edit/section/${ch.tag}">edit</a>
   <div class="understanding-controls">
     <span class="understanding-counts">understood <span data-count="clear">${counts.clear}</span> · partly <span data-count="partial">${counts.partial}</span> · not yet <span data-count="unclear">${counts.unclear}</span></span>
     ${markAll(ch.tag, "chapter")}
     <span class="understanding-status" role="status"></span>
   </div>
   <ol>${sections.map(
-    (s) => html`<li class="toc-section"><div class="toc-section-head"><span class="row-main"><span class="num">${s.number}</span> ${raw(titleHtml(ctx, s.title))} <a class="edit-link" href="/edit/section/${s.tag}">edit</a> ${readSectionLink(s.tag)}</span>
+    (s) => html`<li class="toc-section"><div class="toc-section-head"><span class="row-main"><span class="num">${s.number}</span> ${raw(titleHtml(ctx, s.title, s.partId))} <a class="edit-link" href="/edit/section/${s.tag}">edit</a> ${readSectionLink(s.tag)}</span>
     ${markAll(s.tag, "section")}</div>
     <ul class="toc-results">${(ctx.book.resultsOf.get(s.id) ?? []).map(
-      (r) => html`<li><button type="button" class="u-dot" data-level="${r.understanding ?? "unclear"}" title="${UNDERSTANDING_LABELS[r.understanding ?? "unclear"]} (click to change)" aria-label="Change understanding of ${r.label} (${r.tag}): ${UNDERSTANDING_LABELS[r.understanding ?? "unclear"]}"></button><span class="row-main"><a href="/edit/result/${r.tag}">${r.label}${r.title ? html` (${raw(titleHtml(ctx, r.title))})` : ""}</a> <code>${r.tag}</code>${r.hidden ? html` <em>(hidden)</em>` : ""}${r.listed ? "" : html` <em>(unlisted)</em>`}</span>
+      (r) => html`<li><button type="button" class="u-dot" data-level="${r.understanding ?? "unclear"}" title="${UNDERSTANDING_LABELS[r.understanding ?? "unclear"]} (click to change)" aria-label="Change understanding of ${r.label} (${r.tag}): ${UNDERSTANDING_LABELS[r.understanding ?? "unclear"]}"></button><span class="row-main"><a href="/edit/result/${r.tag}">${r.label}${r.title ? html` (${raw(titleHtml(ctx, r.title, r.partId))})` : ""}</a> <code>${r.tag}</code>${r.hidden ? html` <em>(hidden)</em>` : ""}${r.listed ? "" : html` <em>(unlisted)</em>`}</span>
         <select class="mark-understanding" data-result="${r.tag}" data-saved="${r.understanding ?? "unclear"}" aria-label="Understanding for ${r.label} (${r.tag})">${options(understandingOptions, r.understanding ?? "unclear")}</select></li>`,
     )}</ul>
     <form class="inline-form" data-create="/api/edit/new-result">
@@ -269,15 +293,23 @@ export function dashboardPage(ctx: Ctx, user: User): string {
     <input name="title" placeholder="New section title" aria-label="New section title"> <button type="submit">+ New section</button>
   </form></li>`;
   });
+  const other = ctx.book.chaptersOf.get(null) ?? [];
   return page(ctx, "Editor", html`<h1>Editor</h1>
 <p>Logged in as <strong>${user.email}</strong> (${user.role}). Content saves publish immediately and appear in the history.</p>
 <form method="post" action="/logout" class="inline-form"><button type="submit">Log out</button></form>
 <p><a href="/edit/settings">Book settings</a></p>
 ${ctx.macroError ? html`<p class="warning">Macro file error: ${ctx.macroError}</p>` : ""}
 <button type="button" class="understanding-toggle" aria-controls="edit-toc" aria-pressed="false">Change understanding</button>
-<nav class="toc edit-toc" id="edit-toc"><ol>${chapters}</ol></nav>
+<nav class="toc edit-toc" id="edit-toc">${ctx.book.parts.length ? html`
+  ${ctx.book.parts.map((p) => html`<h2><a href="/edit/part/${p.tag}">${p.title}</a></h2><ol>${chapters(ctx.book.chaptersOf.get(p.id) ?? [])}</ol>`)}
+  ${other.length ? html`<h2>Other chapters</h2><ol>${chapters(other)}</ol>` : ""}
+` : html`<ol>${chapters(ctx.book.chapters)}</ol>`}</nav>
+<form class="inline-form" data-create="/api/edit/new-part">
+  <input name="title" placeholder="New book title" aria-label="New book title"> <button type="submit">+ New book</button>
+</form>
 <form class="inline-form" data-create="/api/edit/new-section">
   <input type="hidden" name="kind" value="chapter">
+  <label>Book <select name="part_id">${partOptions(ctx, ctx.book.parts[0]?.id ?? null)}</select></label>
   <input name="title" placeholder="New chapter title" aria-label="New chapter title"> <button type="submit">+ New chapter</button>
 </form>`);
 }
@@ -317,26 +349,27 @@ export function resultEditPage(ctx: Ctx, r: ResultRow, proofs: ProofRow[], alias
   const orderedSections = bookSections(ctx.book);
   const sections = orderedSections.map((s) => ({
     id: s.id,
-    label: `${s.number} ${s.title}`,
-    results: (ctx.book.resultsOf.get(s.id) ?? []).map((x) => ({ id: x.id, label: x.label + (x.title ? ` (${x.title})` : "") })),
+    label: editorLabel(ctx, s, `${s.number} ${s.title}`),
+    partId: s.partId,
+    entries: (ctx.book.resultsOf.get(s.id) ?? []).map((x) => ({ id: x.id, label: x.label + (x.title ? ` (${x.title})` : "") })),
   }));
   const orderedResults = orderedSections.flatMap((s) => ctx.book.resultsOf.get(s.id) ?? []);
   const nav = editorNavigation(ctx, orderedResults, r.tag, (entry) => `/edit/result/${entry.tag}`);
   const parent = ctx.book.sectionById.get(r.section_id);
 
   return page(ctx, `Edit ${r.tag}`, html`
-<p class="breadcrumb"><a href="/edit">Editor</a> › <span data-pin-label>${e?.label ?? r.tag}</span> <span class="pin-tagwrap" data-pin-result="${r.tag}"><code>${r.tag}</code></span>
+<p class="breadcrumb"><a href="/edit">Editor</a> › <span data-pin-label>${e ? editorLabel(ctx, e) : r.tag}</span> <span class="pin-tagwrap" data-pin-result="${r.tag}"><code>${r.tag}</code></span>
  · <a href="/tag/${r.tag}" target="_blank" rel="noopener">public page ↗</a> · <a href="/edit/history/${r.tag}">history</a>
  ${parent ? html` · ${readSectionLink(parent.tag, r.tag)}` : ""}</p>
 ${nav}
 ${restore ? html`<p class="notice">Form pre-filled from revision ${restore.revision} (${restore.entity}). Review it, then press <strong>Save &amp; publish</strong> to restore — or <a href="/edit/result/${r.tag}">discard</a>.</p>` : ""}
-${jsonScript("sections-data", sections)}
+${jsonScript("position-data", sections)}
 <form id="edit-form" data-save-url="/api/edit/result/${r.tag}" data-public-url="/tag/${r.tag}">
   <input type="hidden" name="revision" value="${r.revision}">
   <div class="meta-grid">
     <label>Type <select name="type">${options(resultTypeOptions, type)}</select></label>
     <label>Title <input name="title" value="${title}" placeholder="optional, LaTeX allowed"></label>
-    <label>Section <select name="section_id" data-current="${r.section_id}">${options(sections.map((s) => ({ value: s.id, label: s.label })), r.section_id)}</select></label>
+    <label>Section <select name="section_id" data-position-container data-current="${r.section_id}" data-unit="section">${options(sections.map((s) => ({ value: s.id, label: s.label, partId: s.partId })), r.section_id)}</select></label>
     <label>Position <select name="place_after" data-self="${r.id}"><option value="keep">(keep current position)</option></select></label>
     <label class="checkbox"><input type="checkbox" name="listed"${r.listed ? raw(" checked") : ""}> Listed in its section and numbered
       <small>Untick for a small definition that readers reach only by clicking a link, e.g. <code>\\hyperref[TAG]{Dirichlet character}</code>.</small></label>
@@ -379,23 +412,28 @@ function proofFieldset(tag: string, p: Partial<ProofRow>, restored = false): Saf
 
 export function sectionEditPage(ctx: Ctx, s: SectionRow): string {
   const chapters = ctx.book.chapters;
-  const siblings = s.kind === "chapter" ? chapters : ctx.book.sectionsOf.get(s.parent_id ?? -1) ?? [];
+  const chapter = s.kind === "chapter";
+  const positionEntry = (entry: Entry) => ({ id: entry.id, label: `${entry.number} ${entry.title}` });
+  const groups = chapter
+    ? [...ctx.book.chaptersOf].map(([id, entries]) => ({ id, entries: entries.map(positionEntry) }))
+    : chapters.map(({ id }) => ({ id, entries: (ctx.book.sectionsOf.get(id) ?? []).map(positionEntry) }));
   const e = ctx.book.byTag.get(s.tag);
   const nav = sectionNavigation(ctx, s);
   return page(ctx, `Edit ${s.tag}`, html`
-<p class="breadcrumb"><a href="/edit">Editor</a> › <span data-pin-label>${e?.label ?? s.tag}</span> <code>${s.tag}</code> · <a href="/tag/${s.tag}" target="_blank" rel="noopener">public page ↗</a> · ${readSectionLink(s.tag)}</p>
+<p class="breadcrumb"><a href="/edit">Editor</a> › <span data-pin-label>${e ? editorLabel(ctx, e) : s.tag}</span> <code>${s.tag}</code> · <a href="/tag/${s.tag}" target="_blank" rel="noopener">public page ↗</a> · ${readSectionLink(s.tag)}</p>
 ${nav}
+${jsonScript("position-data", groups)}
 <form id="edit-form" data-save-url="/api/edit/section/${s.tag}" data-public-url="/tag/${s.tag}">
   <input type="hidden" name="revision" value="${s.revision}">
   <div class="meta-grid">
     <label class="span2">Title <input name="title" value="${s.title}"></label>
-    ${s.kind === "section"
-      ? html`<label>Chapter <select name="parent_id">${options(chapters.map((c) => ({ value: c.id, label: `${c.number} ${c.title}` })), s.parent_id ?? undefined)}</select></label>`
-      : html`<label class="checkbox"><input type="checkbox" name="appendix"${s.appendix ? raw(" checked") : ""}> Appendix (numbered A, B, …)</label>`}
-    <label>Position <select name="place_after_static">
-      <option value="keep">(keep current position)</option><option value="start">At the beginning</option>
-      ${siblings.filter((x) => x.id !== s.id).map((x) => html`<option value="${x.id}">After ${x.number} ${x.title}</option>`)}
-    </select></label>
+    ${chapter
+      ? html`<label>Book <select name="part_id" data-position-container data-current="${s.part_id ?? ""}" data-unit="book">${partOptions(ctx, s.part_id)}</select></label>
+      <label class="checkbox"><input type="checkbox" name="appendix"${s.appendix ? raw(" checked") : ""}> Appendix (numbered A, B, …)</label>`
+      : html`<label>Chapter <select name="parent_id" data-position-container data-current="${s.parent_id}" data-unit="chapter">${options(chapters.map((c) => ({
+          value: c.id, label: editorLabel(ctx, c, `${c.number} ${c.title}`), partId: c.partId,
+        })), s.parent_id ?? undefined)}</select></label>`}
+    <label>Position <select name="place_after" data-self="${s.id}"><option value="keep">(keep current position)</option></select></label>
   </div>
   ${texPair("intro_tex", s.intro_tex, 6, "Introduction", remarkAnchor(s.tag, "intro"))}
   <div class="save-bar"><button type="submit" class="primary">Save &amp; publish</button> <span id="save-status" role="status"></span></div>
@@ -403,6 +441,28 @@ ${nav}
 </form>
 ${remarksPanel(s.tag, "section")}
 ${nav}`, { pinboard: true });
+}
+
+export function partEditPage(ctx: Ctx, part: PartRow): string {
+  return page(ctx, `Edit ${part.title}`, html`
+<p class="breadcrumb"><a href="/edit">Editor</a> › ${part.title} <code>${part.tag}</code>
+ · <a href="/tag/${part.tag}" target="_blank" rel="noopener">public page ↗</a> · <a href="/edit/history/${part.tag}">history</a></p>
+<h1>Edit book</h1>
+<form id="edit-form" data-save-url="/api/edit/part/${part.tag}" data-public-url="/tag/${part.tag}" data-preview-tag="${part.tag}">
+  <input type="hidden" name="revision" value="${part.revision}">
+  <div class="meta-grid">
+    <label>Title <input name="title" value="${part.title}"></label>
+    <label>Short title <input name="short_title" value="${part.short_title}"></label>
+    <label class="span2">Description <input name="description" value="${part.description}"></label>
+    <label>Position <select name="place_after">
+      <option value="keep">(keep current position)</option><option value="start">At the beginning</option>
+      ${ctx.book.parts.filter((p) => p.id !== part.id).map((p) => html`<option value="${p.id}">After ${p.title}</option>`)}
+    </select></label>
+  </div>
+  ${texPair("intro_tex", part.intro_tex, 6, "Introduction")}
+  <div class="save-bar"><button type="submit" class="primary">Save &amp; publish</button> <span id="save-status" role="status"></span></div>
+  <ul id="save-warnings" class="warnings"></ul>
+</form>`);
 }
 
 function readingBlock(tag: string, field: "intro" | "statement" | "proof", tex: string, revision: number, rendered: string, proofId: number | null = null): SafeHtml {
@@ -435,14 +495,15 @@ export async function sectionReadPage(ctx: Ctx, s: SectionRow, results: ResultRo
   }
   const children = ctx.book.sectionsOf.get(s.id) ?? [];
   const entries = ctx.book.resultsOf.get(s.id) ?? [];
-  return page(ctx, `Read ${e?.label ?? s.tag}`, html`
-<p class="breadcrumb"><a href="/edit">Editor</a> › <a href="/edit/section/${s.tag}">Edit ${e?.label ?? s.tag}</a> <code>${s.tag}</code></p>
-<h1><span class="num">${e?.number ?? ""}</span> ${raw(titleHtml(ctx, s.title))}</h1>
+  const label = e ? editorLabel(ctx, e) : s.tag;
+  return page(ctx, `Read ${label}`, html`
+<p class="breadcrumb"><a href="/edit">Editor</a> › <a href="/edit/section/${s.tag}">Edit ${label}</a> <code>${s.tag}</code></p>
+<h1><span class="num">${e?.number ?? ""}</span> ${raw(titleHtml(ctx, s.title, e?.partId))}</h1>
 ${nav}
 <nav class="reading-toc" aria-label="Section contents">
   <ul>
     <li><a href="#section-intro">Introduction</a></li>
-    ${children.map((section) => html`<li><a href="/edit/section/${section.tag}/read">${section.number} ${raw(titleHtml(ctx, section.title))}</a></li>`)}
+    ${children.map((section) => html`<li><a href="/edit/section/${section.tag}/read">${section.number} ${raw(titleHtml(ctx, section.title, section.partId))}</a></li>`)}
     ${entries.map((entry) => html`<li><a href="#${entry.tag}">${entryHeading(ctx, entry)}</a></li>`)}
     <li><a href="#ai-remarks">Remarks for AI</a></li>
   </ul>
@@ -497,7 +558,7 @@ export interface HistoryItem {
 export function historyPage(ctx: Ctx, heading: string, items: HistoryItem[], restoreBase: string | null, backUrl: string): string {
   return page(ctx, "History", html`<p class="breadcrumb"><a href="/edit">Editor</a> › <a href="${backUrl}">${heading}</a> › history</p>
 <h1>History: ${heading}</h1>
-<p class="muted">Newest first. “Load into editor” pre-fills the form with that version; nothing changes until you save.</p>
+<p class="muted">Newest first.${restoreBase ? " “Load into editor” pre-fills the form with that version; nothing changes until you save." : ""}</p>
 <ol class="history">${items.map((it) => {
     const snap = JSON.parse(it.snapshot_json) as Record<string, unknown>;
     const tex = (snap.statement_tex ?? snap.body_tex ?? snap.intro_tex ?? snap.value ?? "") as string;
@@ -505,6 +566,8 @@ export function historyPage(ctx: Ctx, heading: string, items: HistoryItem[], res
     return html`<li><strong>${it.created_at}</strong> · ${what} · revision ${it.revision} · ${it.author ?? "?"}
       ${snap.status ? html` · ${STATUS_BADGES[snap.status as keyof typeof STATUS_BADGES] ?? ""}` : ""}
       ${restoreBase && (it.entity === "result" || it.entity === "proof") ? html` · <a href="${restoreBase}?restore=${it.id}">Load into editor</a>` : ""}
+      ${it.entity === "part" ? html`<dl><dt>Title</dt><dd>${snap.title}</dd><dt>Short title</dt><dd>${snap.short_title}</dd>
+        <dt>Description</dt><dd>${snap.description}</dd><dt>Position</dt><dd>${snap.position}</dd></dl>` : ""}
       <details><summary>Show source</summary><pre>${tex}</pre></details></li>`;
   })}</ol>`);
 }

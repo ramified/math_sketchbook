@@ -49,6 +49,7 @@ function fixture(t: TestContext, beforeThreads?: (sql: DatabaseSync) => void) {
   beforeThreads?.(sql);
   sql.exec(readFileSync(new URL("0007_remark_threads.sql", migrations), "utf8"));
   sql.exec(readFileSync(new URL("0008_parked_remarks.sql", migrations), "utf8"));
+  sql.exec(readFileSync(new URL("0009_parts.sql", migrations), "utf8"));
 
   // Run the application's prepared SQL and transactions against SQLite in memory.
   const queries: string[] = [];

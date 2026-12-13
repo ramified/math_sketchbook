@@ -6,7 +6,7 @@ import { renderTex, rewriteRefTargets, findRefTargets, type Warning } from "./la
 import { isAlias, isTag, randomTag } from "./tags.ts";
 import { macrosFor, refInserts, loadSettings } from "./book.ts";
 import {
-  RESULT_TYPES, PROOF_STATUSES, GENERATORS, UNDERSTANDING_LEVELS, type ProofRow, type ResultRow, type SectionRow,
+  RESULT_TYPES, PROOF_STATUSES, GENERATORS, UNDERSTANDING_LEVELS, type PartRow, type ProofRow, type ResultRow, type SectionRow,
   REMARK_FIELDS, REMARK_STATUSES, type Remark, type RemarkMessage, type RemarkRow, type RemarkStatus,
   type ResultType, type ProofStatus, type Generator, type UnderstandingLevel,
 } from "./types.ts";
@@ -22,7 +22,7 @@ export class UserError extends Error {
 const MAX_TEX = 200_000;
 const now = () => new Date().toISOString().replace("T", " ").slice(0, 19);
 
-function guard(db: D1Database, table: "results" | "proofs" | "sections" | "settings", key: string | number, revision: number) {
+function guard(db: D1Database, table: "results" | "proofs" | "sections" | "parts" | "settings", key: string | number, revision: number) {
   const col = table === "settings" ? "key" : "id";
   return db
     .prepare(`INSERT INTO write_guard (ok) SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM ${table} WHERE ${col} = ? AND revision = ?)`)
@@ -45,7 +45,7 @@ function baselineRow(db: D1Database, entity: string, key: string | number, revis
     .bind(entity, String(key), revision, op, JSON.stringify(snapshot), author ?? "(before history)");
 }
 /** Next id, never reusing an id that still appears in the history (deleted rows keep their history). */
-async function nextId(db: D1Database, table: "proofs" | "results" | "sections", entity: string): Promise<number> {
+async function nextId(db: D1Database, table: "proofs" | "results" | "sections" | "parts", entity: string): Promise<number> {
   const row = await db
     .prepare(`SELECT MAX(m) AS m FROM (SELECT COALESCE(MAX(id), 0) AS m FROM ${table}
               UNION ALL SELECT COALESCE(MAX(CAST(entity_key AS INTEGER)), 0) FROM revisions WHERE entity = ?)`)
@@ -69,7 +69,7 @@ async function runBatch(db: D1Database, stmts: D1PreparedStatement[]) {
     if (/CHECK constraint failed/.test(msg) && /ok = 1|write_guard/.test(msg)) {
       throw new UserError("This was changed (in another tab?) after you opened it. Reload the page and redo your edit.", 409);
     }
-    if (/UNIQUE constraint failed: (proofs|tags|sections|results)\.id/.test(msg)) {
+    if (/UNIQUE constraint failed: (?:(proofs|sections|results|parts)\.id|tags\.tag)/.test(msg)) {
       throw new UserError("Someone saved at the same moment. Please press Save again.", 409);
     }
     if (/FOREIGN KEY/.test(msg)) throw new UserError("This change would break a link between records (foreign key).", 409);
@@ -93,12 +93,12 @@ function int(v: unknown, field: string): number {
 }
 
 /** New order of ids in a container after placing `id` according to `placeAfter`. */
-function placeInOrder(siblings: number[], id: number, placeAfter: "keep" | "start" | number): number[] | null {
+function placeInOrder(siblings: number[], id: number, placeAfter: "keep" | "start" | number, error = "The result to place this after is not in the chosen section."): number[] | null {
   if (placeAfter === "keep") return null;
   const rest = siblings.filter((x) => x !== id);
   if (placeAfter === "start") return [id, ...rest];
   const i = rest.indexOf(placeAfter);
-  if (i < 0) throw new UserError("The result to place this after is not in the chosen section.");
+  if (i < 0) throw new UserError(error);
   return [...rest.slice(0, i + 1), id, ...rest.slice(i + 1)];
 }
 function parsePlaceAfter(v: unknown): "keep" | "start" | number {
@@ -178,6 +178,7 @@ interface RemarkFilters {
   statuses?: readonly RemarkStatus[];
   parked?: RemarkRow["parked"];
   chapterId?: number;
+  partId?: number;
   sectionId?: number;
   confirmationFirst?: boolean;
 }
@@ -206,8 +207,12 @@ function selectRemarks(db: D1Database, filters: RemarkFilters) {
     params.push(filters.parked);
   }
   if (filters.chapterId !== undefined) {
-    conditions.push("COALESCE(result_section.parent_id, s.parent_id, s.id) = ?");
+    conditions.push("chapter.id = ?");
     params.push(filters.chapterId);
+  }
+  if (filters.partId !== undefined) {
+    conditions.push("chapter.part_id = ?");
+    params.push(filters.partId);
   }
   if (filters.sectionId !== undefined) {
     conditions.push("COALESCE(r.section_id, s.id) = ?");
@@ -223,7 +228,10 @@ function selectRemarks(db: D1Database, filters: RemarkFilters) {
     LEFT JOIN results r ON r.tag = a.target_tag
     LEFT JOIN proofs p ON p.id = a.proof_id AND p.result_id = r.id
     LEFT JOIN sections s ON s.tag = a.target_tag
-    ${filters.chapterId !== undefined ? "LEFT JOIN sections result_section ON result_section.id = r.section_id" : ""}
+    ${filters.chapterId !== undefined || filters.partId !== undefined ? `
+      LEFT JOIN sections result_section ON result_section.id = r.section_id
+      LEFT JOIN sections chapter ON chapter.id = COALESCE(result_section.parent_id, s.parent_id, s.id)
+    ` : ""}
     ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""}
     ORDER BY ${filters.confirmationFirst ? "CASE WHEN a.parked = 1 THEN 3 WHEN a.status = 'closed' THEN 2 WHEN a.status = 'open' THEN 1 ELSE 0 END, a.updated_at DESC, " : ""}a.id DESC
   `).bind(...params);
@@ -531,7 +539,102 @@ export async function createResult(db: D1Database, author: string, body: Record<
   return tag;
 }
 
+// ---------------------------------------------------------------------------------------------- parts
+
+function partSnapshot(p: PartRow) {
+  return {
+    tag: p.tag, title: p.title, short_title: p.short_title, description: p.description,
+    intro_tex: p.intro_tex, position: p.position,
+  };
+}
+
+export async function createPart(db: D1Database, author: string, body: Record<string, unknown>): Promise<string> {
+  const title = str(body.title, 300, "Title").trim() || "Untitled";
+  const tag = await freshTag(db);
+  const id = await nextId(db, "parts", "part");
+  const op = crypto.randomUUID();
+  await runBatch(db, [
+    db.prepare("INSERT INTO tags (tag, kind) VALUES (?, 'section')").bind(tag),
+    db.prepare(`INSERT INTO parts (id, tag, title, position, updated_by)
+      VALUES (?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM parts), ?)`).bind(id, tag, title, author),
+    db.prepare(`INSERT INTO revisions (entity, entity_key, revision, operation_id, snapshot_json, author)
+      SELECT 'part', CAST(id AS TEXT), revision, ?,
+        json_object('tag', tag, 'title', title, 'short_title', short_title, 'description', description, 'intro_tex', intro_tex, 'position', position), ?
+      FROM parts WHERE id = ?`).bind(op, author, id),
+  ]);
+  return tag;
+}
+
+export async function savePart(db: D1Database, author: string, tag: string, body: Record<string, unknown>): Promise<{ warnings: Warning[] }> {
+  const p = await db.prepare("SELECT * FROM parts WHERE tag = ?").bind(tag).first<PartRow>();
+  if (!p) throw new UserError("No such book.", 404);
+  const revision = int(body.revision, "revision");
+  const title = str(body.title, 300, "Title").trim() || "Untitled";
+  const shortTitle = str(body.short_title, 300, "Short title").trim();
+  const description = str(body.description, 1000, "Description").trim().replace(/[\r\n]+/g, " ");
+  const placeAfter = parsePlaceAfter(body.place_after);
+  const ac = await loadAliasContext(db);
+  const intro = canonicalizeRefs(str(body.intro_tex, MAX_TEX, "Introduction"), ac);
+  const { macros } = macrosFor((await loadSettings(db)).macros ?? "");
+  const out = renderTex(intro, macros);
+  const warnings = [...out.warnings, ...unresolvedWarnings(out.refs, ac, "Introduction")];
+  const op = crypto.randomUUID();
+  const ts = now();
+  const stmts = [
+    guard(db, "parts", p.id, revision),
+    baselineRow(db, "part", p.id, p.revision, op, partSnapshot(p), p.updated_by),
+  ];
+  let position = p.position;
+  if (placeAfter !== "keep") {
+    const { results: siblings } = await db.prepare("SELECT * FROM parts ORDER BY position, id").all<PartRow>();
+    const byId = new Map(siblings.map((s) => [s.id, s]));
+    const order = placeInOrder([...byId.keys()], p.id, placeAfter, "Choose another book for the position.")!;
+    // Keep the entire reorder in one operation, with history for every book whose position changes.
+    stmts.push(db.prepare(`INSERT INTO write_guard (ok) SELECT 0 WHERE
+      (SELECT json_group_array(id) FROM (SELECT id FROM parts ORDER BY position, id)) != ?`).bind(JSON.stringify([...byId.keys()])));
+    order.forEach((id, i) => {
+      const newPosition = i + 1;
+      if (id === p.id) {
+        position = newPosition;
+        return;
+      }
+      const sibling = byId.get(id)!;
+      stmts.push(guard(db, "parts", id, sibling.revision));
+      if (sibling.position === newPosition) return;
+      const snapshot = partSnapshot(sibling);
+      stmts.push(
+        baselineRow(db, "part", id, sibling.revision, op, snapshot, sibling.updated_by),
+        db.prepare("UPDATE parts SET position = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?")
+          .bind(newPosition, ts, author, id),
+        revisionRow(db, "part", id, sibling.revision + 1, op, { ...snapshot, position: newPosition }, author),
+      );
+    });
+  }
+  stmts.push(
+    db.prepare(`UPDATE parts SET title = ?, short_title = ?, description = ?, intro_tex = ?, intro_html_cache = ?,
+      position = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?`)
+      .bind(title, shortTitle, description, intro, out.html, position, ts, author, p.id),
+    revisionRow(db, "part", p.id, revision + 1, op, { tag, title, short_title: shortTitle, description, intro_tex: intro, position }, author),
+  );
+  await runBatch(db, stmts);
+  return { warnings };
+}
+
 // ---------------------------------------------------------------------------------------------- sections
+
+async function chapterPart(db: D1Database, value: unknown): Promise<number | null> {
+  if (value == null) return null;
+  const id = int(value, "book");
+  if (!(await db.prepare("SELECT id FROM parts WHERE id = ?").bind(id).first())) throw new UserError("No such book.");
+  return id;
+}
+
+function sectionSnapshot(s: SectionRow) {
+  return {
+    tag: s.tag, kind: s.kind, title: s.title, intro_tex: s.intro_tex, parent_id: s.parent_id,
+    part_id: s.part_id, position: s.position, appendix: s.appendix,
+  };
+}
 
 export async function createSection(db: D1Database, author: string, body: Record<string, unknown>): Promise<string> {
   const kind = oneOf(body.kind, ["chapter", "section"] as const, "kind");
@@ -542,15 +645,18 @@ export async function createSection(db: D1Database, author: string, body: Record
     const p = await db.prepare("SELECT kind FROM sections WHERE id = ?").bind(parentId).first<{ kind: string }>();
     if (!p || p.kind !== "chapter") throw new UserError("A section must belong to a chapter.");
   }
+  const partId = kind === "chapter" ? await chapterPart(db, body.part_id) : null;
   const tag = await freshTag(db);
-  const pos = ((await db.prepare("SELECT COALESCE(MAX(position), 0) AS m FROM sections WHERE parent_id IS ?").bind(parentId).first<{ m: number }>())?.m ?? 0) + 1;
   const id = await nextId(db, "sections", "section");
+  const nextPosition = "SELECT COALESCE(MAX(position), 0) + 1 AS position FROM sections WHERE parent_id IS ? AND part_id IS ?";
+  const { position } = (await db.prepare(nextPosition).bind(parentId, partId).first<{ position: number }>())!;
   const ts = now();
   await runBatch(db, [
+    db.prepare(`INSERT INTO write_guard (ok) SELECT 0 WHERE (${nextPosition}) != ?`).bind(parentId, partId, position),
     db.prepare("INSERT INTO tags (tag, kind) VALUES (?, 'section')").bind(tag),
-    db.prepare(`INSERT INTO sections (id, tag, parent_id, kind, title, intro_tex, position, created_at, updated_at, updated_by)
-                VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, ?)`).bind(id, tag, parentId, kind, title, pos, ts, ts, author),
-    revisionRow(db, "section", id, 1, crypto.randomUUID(), { tag, kind, title, intro_tex: "", parent_id: parentId, position: pos, appendix: 0 }, author),
+    db.prepare(`INSERT INTO sections (id, tag, parent_id, kind, title, intro_tex, position, created_at, updated_at, updated_by, part_id)
+                VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?)`).bind(id, tag, parentId, kind, title, position, ts, ts, author, partId),
+    revisionRow(db, "section", id, 1, crypto.randomUUID(), { tag, kind, title, intro_tex: "", parent_id: parentId, position, appendix: 0, part_id: partId }, author),
   ]);
   return tag;
 }
@@ -562,6 +668,7 @@ export async function saveSection(db: D1Database, author: string, tag: string, b
   const title = str(body.title, 300, "Title").trim() || "Untitled";
   const placeAfter = parsePlaceAfter(body.place_after);
   const appendix = s.kind === "chapter" && body.appendix !== undefined ? Number(Boolean(body.appendix)) : s.appendix;
+  const partId = s.kind === "chapter" && body.part_id !== undefined ? await chapterPart(db, body.part_id) : s.part_id;
   let parentId = s.parent_id;
   if (s.kind === "section") {
     parentId = int(body.parent_id, "chapter");
@@ -575,25 +682,35 @@ export async function saveSection(db: D1Database, author: string, tag: string, b
   const warnings = [...out.warnings, ...unresolvedWarnings(out.refs, ac, "Introduction")];
 
   const op = crypto.randomUUID();
+  const snapshot = sectionSnapshot(s);
   const stmts: D1PreparedStatement[] = [
     guard(db, "sections", s.id, revision),
-    baselineRow(db, "section", s.id, s.revision, op, { tag, kind: s.kind, title: s.title, intro_tex: s.intro_tex, parent_id: s.parent_id, position: s.position, appendix: s.appendix }, s.updated_by),
+    // A sibling reorder can change the position without changing this section's revision.
+    db.prepare("INSERT INTO write_guard (ok) SELECT 0 FROM sections WHERE id = ? AND position != ?").bind(s.id, s.position),
+    baselineRow(db, "section", s.id, s.revision, op, snapshot, s.updated_by),
   ];
-  const siblings = (await db.prepare("SELECT id FROM sections WHERE parent_id IS ? ORDER BY position, id").bind(parentId).all<{ id: number }>()).results.map((r) => r.id);
-  let order = placeInOrder(siblings, s.id, placeAfter);
-  if (!order && parentId !== s.parent_id) order = [...siblings.filter((x) => x !== s.id), s.id];
   let newPosition = s.position;
-  if (order) {
-    order.forEach((id, i) => {
-      if (id === s.id) newPosition = i + 1;
-      else stmts.push(db.prepare("UPDATE sections SET position = ? WHERE id = ? AND parent_id IS ?").bind(i + 1, id, parentId));
-    });
+  if (placeAfter !== "keep" || parentId !== s.parent_id || partId !== s.part_id) {
+    const siblingQuery = "SELECT id, position FROM sections WHERE parent_id IS ? AND part_id IS ? ORDER BY position, id";
+    const { results: siblings } = await db.prepare(siblingQuery).bind(parentId, partId).all<{ id: number; position: number }>();
+    stmts.push(db.prepare(`INSERT INTO write_guard (ok) SELECT 0 WHERE
+      (SELECT json_group_array(json_array(id, position)) FROM (${siblingQuery})) != ?`)
+      .bind(parentId, partId, JSON.stringify(siblings.map(({ id, position }) => [id, position]))));
+    const order = placeInOrder(siblings.map(({ id }) => id), s.id, placeAfter, "Choose a position in the selected book or chapter.");
+    if (order) {
+      newPosition = order.indexOf(s.id) + 1;
+      order.forEach((id, i) => {
+        if (id !== s.id) stmts.push(db.prepare("UPDATE sections SET position = ? WHERE id = ?").bind(i + 1, id));
+      });
+    } else {
+      newPosition = (siblings.at(-1)?.position ?? 0) + 1;
+    }
   }
   const ts = now();
   stmts.push(
-    db.prepare(`UPDATE sections SET title=?, intro_tex=?, intro_html_cache=?, parent_id=?, position=?, appendix=?, revision=revision+1,
-                updated_at=?, updated_by=? WHERE id=?`).bind(title, intro, out.html, parentId, newPosition, appendix, ts, author, s.id),
-    revisionRow(db, "section", s.id, revision + 1, op, { tag, kind: s.kind, title, intro_tex: intro, parent_id: parentId, position: newPosition, appendix }, author),
+    db.prepare(`UPDATE sections SET title=?, intro_tex=?, intro_html_cache=?, parent_id=?, position=?, appendix=?, part_id=?, revision=revision+1,
+                updated_at=?, updated_by=? WHERE id=?`).bind(title, intro, out.html, parentId, newPosition, appendix, partId, ts, author, s.id),
+    revisionRow(db, "section", s.id, revision + 1, op, { ...snapshot, title, intro_tex: intro, parent_id: parentId, position: newPosition, appendix, part_id: partId }, author),
   );
   await runBatch(db, stmts);
   return { warnings };
@@ -621,7 +738,7 @@ export async function saveReadingBlock(
   if (field === "intro") {
     const s = await db.prepare("SELECT * FROM sections WHERE tag = ?").bind(tag).first<SectionRow>();
     if (!s) throw new UserError("No such section.", 404);
-    const snapshot = { tag, kind: s.kind, title: s.title, intro_tex: s.intro_tex, parent_id: s.parent_id, position: s.position, appendix: s.appendix };
+    const snapshot = sectionSnapshot(s);
     stmts.push(
       guard(db, "sections", s.id, revision),
       baselineRow(db, "section", s.id, s.revision, op, snapshot, s.updated_by),
@@ -692,6 +809,7 @@ export async function saveSetting(db: D1Database, author: string, body: Record<s
       db.prepare("UPDATE results SET statement_html_cache = NULL"),
       db.prepare("UPDATE proofs SET body_html_cache = NULL"),
       db.prepare("UPDATE sections SET intro_html_cache = NULL"),
+      db.prepare("UPDATE parts SET intro_html_cache = NULL"),
     );
   }
   await runBatch(db, stmts);

@@ -4,6 +4,7 @@ export interface LayoutOpts {
   title: string;
   bookTitle: string;
   body: SafeHtml;
+  sidebar?: SafeHtml;
   editor?: boolean; // load editor assets
   pinboard?: boolean;
   editorLoginHref?: string;
@@ -11,9 +12,12 @@ export interface LayoutOpts {
   description?: string;
 }
 
-const ASSET_VERSION = "33"; // bump when public/static files change, so browsers fetch the new ones
+const ASSET_VERSION = "34"; // bump when public/static files change, so browsers fetch the new ones
 
 export function layout(o: LayoutOpts): string {
+  const main = html`<main>
+${o.body}
+</main>`;
   return "<!doctype html>\n" + html`<html lang="en">
 <head>
 <meta charset="utf-8">
@@ -37,9 +41,7 @@ ${o.editor ? html`<script src="/static/editor.js?v=${ASSET_VERSION}" defer></scr
     ${o.foldDrafts ? html`<label class="show-drafts-toggle"><input type="checkbox" id="show-drafts"> Show drafts</label>` : ""}
   </nav>
 </header>
-<main>
-${o.body}
-</main>
+${o.sidebar ? html`<div class="book-reading">${o.sidebar}${main}</div>` : main}
 <footer class="site-footer">
   ${o.editor ? "" : html`<a href="${o.editorLoginHref ?? "/edit"}">Editor login</a>`}
 </footer>

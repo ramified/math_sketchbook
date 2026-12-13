@@ -1,33 +1,44 @@
 // Reading side: load the book structure, compute numbers, render cached HTML, fill in \ref placeholders.
 
 import { buildMacros, renderTex, renderInlineTex, escapeHtml, REF_OPEN, REF_CLOSE, REF_SEP, type Macros } from "./latex.ts";
-import type { Env, ResultRow, ProofRow, SectionRow, ResultType, UnderstandingLevel } from "./types.ts";
+import type { Env, PartRow, ResultRow, ProofRow, SectionRow, ResultType, UnderstandingLevel } from "./types.ts";
 
 export interface Entry {
   tag: string;
   id: number;
-  kind: "chapter" | "section" | "result";
+  kind: "part" | "chapter" | "section" | "result";
   number: string; // "1.2.3"
   label: string; // "Lemma 1.2.3"
   title: string; // raw TeX title
   type?: ResultType;
   understanding?: UnderstandingLevel;
   parentId: number | null; // chapter id for sections, section id for results
+  partId: number | null;
   hidden: boolean; // draft or retired: not numbered on the public site
   listed: boolean; // false: shown only through links (no number, not listed in its section on the public site)
   refHtml?: string; // link text for a plain \ref to an unlisted result (its rendered title)
 }
 
+export interface PartEntry extends Entry {
+  kind: "part";
+  partId: number;
+  shortTitle: string;
+  description: string;
+}
+
 export interface Book {
+  parts: PartEntry[];
   chapters: Entry[];
+  chaptersOf: Map<number | null, Entry[]>;
   sectionsOf: Map<number, Entry[]>; // chapter id -> sections
   resultsOf: Map<number, Entry[]>; // section id -> results
   byTag: Map<string, Entry>;
   sectionById: Map<number, Entry>;
 }
 
-export function bookSections(book: Book): Entry[] {
-  return book.chapters.flatMap((chapter) => book.sectionsOf.get(chapter.id) ?? []);
+export function bookSections(book: Book, partId?: number | null): Entry[] {
+  const chapters = partId === undefined ? book.chapters : book.chaptersOf.get(partId) ?? [];
+  return chapters.flatMap((chapter) => book.sectionsOf.get(chapter.id) ?? []);
 }
 
 export interface Ctx {
@@ -73,53 +84,66 @@ function appendixLetter(index: number): string {
 }
 
 export async function loadBook(db: D1Database, includeHidden: boolean): Promise<Book> {
-  const [secs, ress] = await db.batch([
-    db.prepare("SELECT id, tag, parent_id, kind, title, position, appendix FROM sections ORDER BY position, id"),
+  const [secs, ress, ps] = await db.batch([
+    db.prepare("SELECT id, tag, parent_id, kind, title, position, appendix, part_id FROM sections ORDER BY position, id"),
     db.prepare("SELECT id, tag, type, title, section_id, position, visibility, state, listed, understanding FROM results ORDER BY position, id"),
+    db.prepare("SELECT id, tag, title, short_title, description FROM parts ORDER BY position, id"),
   ]);
-  const sections = secs.results as Pick<SectionRow, "id" | "tag" | "parent_id" | "kind" | "title" | "position" | "appendix">[];
+  const sections = secs.results as Pick<SectionRow, "id" | "tag" | "parent_id" | "kind" | "title" | "position" | "appendix" | "part_id">[];
   const results = ress.results as Pick<ResultRow, "id" | "tag" | "type" | "title" | "section_id" | "position" | "visibility" | "state" | "listed" | "understanding">[];
+  const parts: PartEntry[] = (ps.results as Pick<PartRow, "id" | "tag" | "title" | "short_title" | "description">[]).map((p) => ({
+    id: p.id, tag: p.tag, kind: "part", number: "", label: p.title, title: p.title,
+    parentId: null, partId: p.id, hidden: false, listed: true, shortTitle: p.short_title, description: p.description,
+  }));
+  const book: Book = {
+    parts, chapters: [], chaptersOf: new Map(), sectionsOf: new Map(), resultsOf: new Map(),
+    byTag: new Map(parts.map((p) => [p.tag, p])), sectionById: new Map(),
+  };
 
-  const book: Book = { chapters: [], sectionsOf: new Map(), resultsOf: new Map(), byTag: new Map(), sectionById: new Map() };
   const chapters = sections.filter((s) => s.kind === "chapter").sort((a, b) => a.appendix - b.appendix);
-  let chapterNo = 0;
-  let appendixNo = 0;
-  for (const ch of chapters) {
-    const number = ch.appendix ? appendixLetter(++appendixNo) : String(++chapterNo);
-    const chEntry: Entry = {
-      tag: ch.tag, id: ch.id, kind: "chapter", number, label: `${ch.appendix ? "Appendix" : "Chapter"} ${number}`,
-      title: ch.title, parentId: null, hidden: false, listed: true,
-    };
-    book.chapters.push(chEntry);
-    book.byTag.set(ch.tag, chEntry);
-    book.sectionById.set(ch.id, chEntry);
-    const subs: Entry[] = [];
-    let secNo = 0;
-    for (const s of sections.filter((x) => x.kind === "section" && x.parent_id === ch.id)) {
-      secNo++;
-      const num = `${number}.${secNo}`;
-      const e: Entry = { tag: s.tag, id: s.id, kind: "section", number: num, label: `Section ${num}`, title: s.title, parentId: ch.id, hidden: false, listed: true };
-      subs.push(e);
-      book.byTag.set(s.tag, e);
-      book.sectionById.set(s.id, e);
-      const rs: Entry[] = [];
-      let k = 0;
-      for (const r of results.filter((x) => x.section_id === s.id)) {
-        const hidden = r.visibility !== "published" || r.state !== "active";
-        if (hidden && !includeHidden) continue;
-        const listed = r.listed !== 0;
-        const n = !listed ? "" : hidden ? `${num}.?` : `${num}.${++k}`;
-        const re: Entry = {
-          tag: r.tag, id: r.id, kind: "result", number: n, label: n ? `${typeName(r.type)} ${n}` : typeName(r.type),
-          title: r.title, type: r.type, parentId: s.id, hidden, listed, understanding: r.understanding,
-        };
-        // Unlisted results stay reachable by tag (links, knowls, their own page) but are only listed in the editor.
-        if (listed || includeHidden) rs.push(re);
-        book.byTag.set(r.tag, re);
+  for (const partId of [...parts.map((p) => p.id), null]) {
+    const group: Entry[] = [];
+    book.chaptersOf.set(partId, group);
+    let chapterNo = 0;
+    let appendixNo = 0;
+    for (const ch of chapters.filter((c) => (c.part_id ?? null) === partId)) {
+      const number = ch.appendix ? appendixLetter(++appendixNo) : String(++chapterNo);
+      const chEntry: Entry = {
+        tag: ch.tag, id: ch.id, kind: "chapter", number, label: `${ch.appendix ? "Appendix" : "Chapter"} ${number}`,
+        title: ch.title, parentId: null, partId, hidden: false, listed: true,
+      };
+      book.chapters.push(chEntry);
+      group.push(chEntry);
+      book.byTag.set(ch.tag, chEntry);
+      book.sectionById.set(ch.id, chEntry);
+      const subs: Entry[] = [];
+      let secNo = 0;
+      for (const s of sections.filter((x) => x.kind === "section" && x.parent_id === ch.id)) {
+        secNo++;
+        const num = `${number}.${secNo}`;
+        const e: Entry = { tag: s.tag, id: s.id, kind: "section", number: num, label: `Section ${num}`, title: s.title, parentId: ch.id, partId, hidden: false, listed: true };
+        subs.push(e);
+        book.byTag.set(s.tag, e);
+        book.sectionById.set(s.id, e);
+        const rs: Entry[] = [];
+        let k = 0;
+        for (const r of results.filter((x) => x.section_id === s.id)) {
+          const hidden = r.visibility !== "published" || r.state !== "active";
+          if (hidden && !includeHidden) continue;
+          const listed = r.listed !== 0;
+          const n = !listed ? "" : hidden ? `${num}.?` : `${num}.${++k}`;
+          const re: Entry = {
+            tag: r.tag, id: r.id, kind: "result", number: n, label: n ? `${typeName(r.type)} ${n}` : typeName(r.type),
+            title: r.title, type: r.type, parentId: s.id, partId, hidden, listed, understanding: r.understanding,
+          };
+          // Unlisted results stay reachable by tag (links, knowls, their own page) but are only listed in the editor.
+          if (listed || includeHidden) rs.push(re);
+          book.byTag.set(r.tag, re);
+        }
+        book.resultsOf.set(s.id, rs);
       }
-      book.resultsOf.set(s.id, rs);
+      book.sectionsOf.set(ch.id, subs);
     }
-    book.sectionsOf.set(ch.id, subs);
   }
   return book;
 }
@@ -134,6 +158,7 @@ export async function loadCtx(env: Env, includeHidden: boolean): Promise<Ctx> {
       db.prepare("UPDATE results SET statement_html_cache = NULL"),
       db.prepare("UPDATE proofs SET body_html_cache = NULL"),
       db.prepare("UPDATE sections SET intro_html_cache = NULL"),
+      db.prepare("UPDATE parts SET intro_html_cache = NULL"),
       db.prepare("INSERT INTO settings (key, value) VALUES ('render_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(RENDER_VERSION),
     ]);
     settings.render_version = RENDER_VERSION;
@@ -142,7 +167,7 @@ export async function loadCtx(env: Env, includeHidden: boolean): Promise<Ctx> {
   const book = await loadBook(db, includeHidden);
   const ctx: Ctx = { env, db, settings, macros, macroError: error, book };
   for (const e of book.byTag.values()) {
-    if (!e.listed) e.refHtml = e.title ? titleHtml(ctx, e.title) : escapeHtml(e.label);
+    if (!e.listed) e.refHtml = e.title ? titleHtml(ctx, e.title, e.partId) : escapeHtml(e.label);
   }
   return ctx;
 }
@@ -150,30 +175,40 @@ export async function loadCtx(env: Env, includeHidden: boolean): Promise<Ctx> {
 // OPEN tag [SEP text] CLOSE; the text (from \hyperref) is already rendered HTML.
 const REF_PLACEHOLDER = new RegExp(`${REF_OPEN}([^${REF_SEP}${REF_CLOSE}]*)(?:${REF_SEP}([^${REF_CLOSE}]*))?${REF_CLOSE}`, "g");
 
+function refSuffix(book: Book, entry: Entry, fromPartId?: number | null): string {
+  const part = entry.partId !== null && entry.partId !== fromPartId && book.parts.find((p) => p.id === entry.partId);
+  return part ? ` [${part.shortTitle || part.title}]` : "";
+}
+
+export function refLabel(book: Book, entry: Entry, fromPartId?: number | null): string {
+  return entry.label + refSuffix(book, entry, fromPartId);
+}
+
 /** Replace \ref placeholders by links labelled with the current numbers (or the \hyperref text). */
-export function fillRefs(cached: string, book: Book): string {
+export function fillRefs(cached: string, book: Book, fromPartId?: number | null): string {
   return cached.replace(REF_PLACEHOLDER, (_, tag: string, text: string | undefined) => {
     const e = book.byTag.get(tag);
     const t = escapeHtml(tag);
     if (!e) return `<span class="ref-broken" title="Unknown reference ${t}">${text ?? `??${t}`}</span>`;
-    return `<a class="ref" href="/tag/${t}" data-tag="${t}">${text ?? e.refHtml ?? escapeHtml(e.label)}</a>`;
+    return `<a class="ref" href="/tag/${t}" data-tag="${t}">${text ?? ((e.refHtml ?? escapeHtml(e.label)) + escapeHtml(refSuffix(book, e, fromPartId)))}</a>`;
   });
 }
 
-export function readerHtml(ctx: Ctx, cached: string, foldDrafts = ctx.settings.fold_drafts === "1"): string {
-  const filled = fillRefs(cached, ctx.book);
+export function readerHtml(ctx: Ctx, cached: string, fromPartId?: number | null, foldDrafts = ctx.settings.fold_drafts === "1"): string {
+  const filled = fillRefs(cached, ctx.book, fromPartId);
   return foldDrafts ? filled : filled.replaceAll('<details class="draft-block">', '<details class="draft-block" open>');
 }
 
 /** Like fillRefs but plain text (for titles, which are often inside links already). */
-export function labelRefs(cached: string, book: Book): string {
-  return cached.replace(REF_PLACEHOLDER, (_, tag: string, text: string | undefined) =>
-    text ?? escapeHtml(book.byTag.get(tag)?.label ?? `??${tag}`),
-  );
+export function labelRefs(cached: string, book: Book, fromPartId?: number | null): string {
+  return cached.replace(REF_PLACEHOLDER, (_, tag: string, text: string | undefined) => {
+    const entry = book.byTag.get(tag);
+    return text ?? escapeHtml(entry ? refLabel(book, entry, fromPartId) : `??${tag}`);
+  });
 }
 
 const titleCache = new Map<string, string>();
-export function titleHtml(ctx: Ctx, title: string): string {
+export function titleHtml(ctx: Ctx, title: string, fromPartId?: number | null): string {
   if (!title) return "";
   const key = (ctx.settings.macros ?? "") + "\u0000" + title;
   let h = titleCache.get(key);
@@ -182,33 +217,34 @@ export function titleHtml(ctx: Ctx, title: string): string {
     if (titleCache.size > 2000) titleCache.clear();
     titleCache.set(key, h);
   }
-  return labelRefs(h, ctx.book);
+  return labelRefs(h, ctx.book, fromPartId);
 }
 
 /** Cached HTML for a result statement / proof / section intro, rendering and storing it if missing. */
-export async function statementHtml(ctx: Ctx, r: Pick<ResultRow, "id" | "statement_tex" | "statement_html_cache">): Promise<string> {
+export async function statementHtml(ctx: Ctx, r: ResultRow, fromPartId: number | null): Promise<string> {
   let c = r.statement_html_cache;
   if (c === null) {
     c = renderTex(r.statement_tex, ctx.macros).html;
     await ctx.db.prepare("UPDATE results SET statement_html_cache = ? WHERE id = ? AND statement_tex = ?").bind(c, r.id, r.statement_tex).run();
   }
-  return readerHtml(ctx, c);
+  return readerHtml(ctx, c, fromPartId);
 }
-export async function proofHtml(ctx: Ctx, p: Pick<ProofRow, "id" | "body_tex" | "body_html_cache">): Promise<string> {
+export async function proofHtml(ctx: Ctx, p: ProofRow, fromPartId: number | null): Promise<string> {
   let c = p.body_html_cache;
   if (c === null) {
     c = renderTex(p.body_tex, ctx.macros).html;
     await ctx.db.prepare("UPDATE proofs SET body_html_cache = ? WHERE id = ? AND body_tex = ?").bind(c, p.id, p.body_tex).run();
   }
-  return readerHtml(ctx, c);
+  return readerHtml(ctx, c, fromPartId);
 }
-export async function introHtml(ctx: Ctx, s: Pick<SectionRow, "id" | "intro_tex" | "intro_html_cache">): Promise<string> {
+export async function introHtml(ctx: Ctx, s: SectionRow | PartRow): Promise<string> {
   let c = s.intro_html_cache;
   if (c === null) {
     c = renderTex(s.intro_tex, ctx.macros).html;
-    await ctx.db.prepare("UPDATE sections SET intro_html_cache = ? WHERE id = ? AND intro_tex = ?").bind(c, s.id, s.intro_tex).run();
+    const table = "short_title" in s ? "parts" : "sections";
+    await ctx.db.prepare(`UPDATE ${table} SET intro_html_cache = ? WHERE id = ? AND intro_tex = ?`).bind(c, s.id, s.intro_tex).run();
   }
-  return readerHtml(ctx, c);
+  return readerHtml(ctx, c, ctx.book.byTag.get(s.tag)?.partId);
 }
 
 /** Statements for building the refs rows of one result (statement + each proof). */
@@ -230,10 +266,11 @@ export async function rebuildAll(env: Env): Promise<{ results: number; proofs: n
   const db = env.DB;
   const settings = await loadSettings(db);
   const { macros } = macrosFor(settings.macros ?? "");
-  const [rs, ps, ss] = await db.batch([
+  const [rs, ps, ss, parts] = await db.batch([
     db.prepare("SELECT id, statement_tex FROM results"),
     db.prepare("SELECT id, result_id, body_tex FROM proofs"),
     db.prepare("SELECT id, intro_tex FROM sections"),
+    db.prepare("SELECT id, intro_tex FROM parts"),
   ]);
   // Every write below only applies if the source text is still what we rendered, so a save that happens while
   // the rebuild runs is never overwritten with older HTML or references.
@@ -258,8 +295,10 @@ export async function rebuildAll(env: Env): Promise<{ results: number; proofs: n
       stmts.push(db.prepare(`INSERT OR IGNORE INTO refs (source_result_id, source_proof_id, target_tag) SELECT ?, ?, ? WHERE ${stillP}`).bind(p.result_id, p.id, t, ...k));
     }
   }
-  for (const s of ss.results as { id: number; intro_tex: string }[]) {
-    stmts.push(db.prepare("UPDATE sections SET intro_html_cache = ? WHERE id = ? AND intro_tex = ?").bind(renderTex(s.intro_tex, macros).html, s.id, s.intro_tex));
+  for (const [table, rows] of [["sections", ss.results], ["parts", parts.results]] as const) {
+    for (const s of rows as { id: number; intro_tex: string }[]) {
+      stmts.push(db.prepare(`UPDATE ${table} SET intro_html_cache = ? WHERE id = ? AND intro_tex = ?`).bind(renderTex(s.intro_tex, macros).html, s.id, s.intro_tex));
+    }
   }
   if (stmts.length) await db.batch(stmts);
   return { results: rs.results.length, proofs: ps.results.length };

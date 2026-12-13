@@ -1,5 +1,5 @@
 import { Hono, type Context } from "hono";
-import type { Env, ProofRow, ResultRow, SectionRow, User } from "./types.ts";
+import type { Env, PartRow, ProofRow, ResultRow, SectionRow, User } from "./types.ts";
 import { loadCtx, loadSettings, rebuildAll, fillRefs, readerHtml, type Ctx } from "./book.ts";
 import {
   authenticate, canEdit, checkPassword, createSession, sessionCookieHeader, clearSessionCookieHeader, loginConfigured,
@@ -9,7 +9,7 @@ import { isTag } from "./tags.ts";
 import * as reader from "./views/reader.ts";
 import * as editor from "./views/editor.ts";
 import {
-  UserError, saveResult, createResult, createSection, saveSection, saveSetting, saveUnderstanding, loadAliasContext, previewTex,
+  UserError, saveResult, createResult, createSection, saveSection, createPart, savePart, saveSetting, saveUnderstanding, loadAliasContext, previewTex,
   appendRemarkMessage, createRemark, deleteRemark, listRemarks, parseRemarkStatus, saveReadingBlock, updateRemark,
 } from "./store.ts";
 
@@ -77,6 +77,10 @@ app.get("/tag/:key", async (c) => {
   const ctx = await loadCtx(c.env, false);
   if (!tag) return c.body(reader.notFoundPage(ctx, `There is no result with tag “${key}”.`), 404, htmlHeaders);
 
+  if (ctx.book.byTag.get(tag)?.kind === "part") {
+    const part = await ctx.db.prepare("SELECT * FROM parts WHERE tag = ?").bind(tag).first<PartRow>();
+    if (part) return c.body(await reader.partPage(ctx, part), 200, htmlHeaders);
+  }
   const section = await c.env.DB.prepare("SELECT * FROM sections WHERE tag = ?").bind(tag).first<SectionRow>();
   if (section) {
     if (section.kind === "chapter") return c.body(await reader.chapterPage(ctx, section), 200, htmlHeaders);
@@ -116,6 +120,8 @@ app.get("/api/knowl/:tag", async (c) => {
   const tag = c.req.param("tag");
   if (!isTag(tag)) return c.text("Unknown reference", 404);
   const ctx = await loadCtx(c.env, false);
+  const part = ctx.book.parts.find((p) => p.tag === tag);
+  if (part) return c.body(reader.knowlPart(ctx, part), 200, htmlHeaders);
   const section = await c.env.DB.prepare("SELECT * FROM sections WHERE tag = ?").bind(tag).first<SectionRow>();
   if (section) return c.body(await reader.knowlSection(ctx, section), 200, htmlHeaders);
   const r = await c.env.DB.prepare("SELECT * FROM results WHERE tag = ? AND visibility = 'published' AND state = 'active'").bind(tag).first<ResultRow>();
@@ -218,8 +224,11 @@ app.get("/edit/remarks", async (c) => {
   const chapterTag = c.req.query("chapter") || "";
   const chapter = ctx.book.chapters.find((ch) => ch.tag === chapterTag);
   if (chapterTag && !chapter) throw new UserError("No such chapter.", 404);
-  const remarks = await listRemarks(c.env.DB, { statuses, parked, chapterId: chapter?.id, confirmationFirst: true });
-  return c.body(editor.remarksPage(ctx, await editor.renderRemarks(ctx, remarks), status, chapterTag), 200, privateHtmlHeaders);
+  const partTag = c.req.query("part") || "";
+  const part = ctx.book.parts.find((p) => p.tag === partTag);
+  if (partTag && !part) throw new UserError("No such book.", 404);
+  const remarks = await listRemarks(c.env.DB, { statuses, parked, partId: part?.id, chapterId: chapter?.id, confirmationFirst: true });
+  return c.body(editor.remarksPage(ctx, await editor.renderRemarks(ctx, remarks), status, chapterTag, partTag), 200, privateHtmlHeaders);
 });
 
 app.get("/edit/result/:tag", async (c) => {
@@ -252,6 +261,13 @@ app.get("/edit/section/:tag", async (c) => {
   return c.body(editor.sectionEditPage(ctx, s), 200, htmlHeaders);
 });
 
+app.get("/edit/part/:tag", async (c) => {
+  const ctx = await loadCtx(c.env, true);
+  const part = await ctx.db.prepare("SELECT * FROM parts WHERE tag = ?").bind(c.req.param("tag")).first<PartRow>();
+  if (!part) return c.body(editor.errorPage(ctx, 404, "No such book."), 404, privateHtmlHeaders);
+  return c.body(editor.partEditPage(ctx, part), 200, privateHtmlHeaders);
+});
+
 app.get("/edit/section/:tag/read", async (c) => {
   const ctx = await loadCtx(c.env, true);
   const s = await ctx.db.prepare("SELECT * FROM sections WHERE tag = ?").bind(c.req.param("tag")).first<SectionRow>();
@@ -278,13 +294,19 @@ app.get("/edit/history/:key", async (c) => {
     const { results } = await db.prepare("SELECT * FROM revisions WHERE entity = 'setting' AND entity_key = ? ORDER BY id DESC LIMIT 200").bind(k).all<editor.HistoryItem>();
     return c.body(editor.historyPage(ctx, `setting “${k}”`, results, null, "/edit/settings"), 200, htmlHeaders);
   }
+  const part = ctx.book.parts.find((p) => p.tag === key);
+  if (part) {
+    const { results } = await db.prepare("SELECT * FROM revisions WHERE entity = 'part' AND entity_key = ? ORDER BY id DESC LIMIT 200").bind(String(part.id)).all<editor.HistoryItem>();
+    return c.body(editor.historyPage(ctx, `${part.title} (${part.tag})`, results, null, `/edit/part/${part.tag}`), 200, privateHtmlHeaders);
+  }
   const r = await db.prepare("SELECT id, tag FROM results WHERE tag = ?").bind(key).first<{ id: number; tag: string }>();
   if (r) {
     const { results } = await db.prepare(
       `SELECT * FROM revisions WHERE (entity = 'result' AND entity_key = ?)
          OR (entity = 'proof' AND json_extract(snapshot_json, '$.result_id') = ?) ORDER BY id DESC LIMIT 300`,
     ).bind(String(r.id), r.id).all<editor.HistoryItem>();
-    const label = ctx.book.byTag.get(r.tag)?.label ?? r.tag;
+    const entry = ctx.book.byTag.get(r.tag);
+    const label = entry ? editor.editorLabel(ctx, entry) : r.tag;
     return c.body(editor.historyPage(ctx, `${label} (${r.tag})`, results, `/edit/result/${r.tag}`, `/edit/result/${r.tag}`), 200, htmlHeaders);
   }
   const s = await db.prepare("SELECT id, tag FROM sections WHERE tag = ?").bind(key).first<{ id: number; tag: string }>();
@@ -354,7 +376,9 @@ app.post("/api/edit/preview", async (c) => {
   const ctx = await loadCtx(c.env, true);
   const ac = await loadAliasContext(c.env.DB);
   const { html, warnings } = previewTex(tex, ac, ctx.settings.macros ?? "");
-  return c.json({ html: fillRefs(html, ctx.book), warnings });
+  const source = typeof body.tag === "string" ? ctx.book.byTag.get(body.tag) : undefined;
+  const partId = body.part_id === null || typeof body.part_id === "number" ? body.part_id : source?.partId;
+  return c.json({ html: fillRefs(html, ctx.book, partId), warnings });
 });
 
 app.post("/api/edit/result/:tag", async (c) => {
@@ -363,8 +387,9 @@ app.post("/api/edit/result/:tag", async (c) => {
 });
 app.post("/api/edit/block/:tag/:field", async (c) => {
   const ctx = await loadCtx(c.env, true);
-  const out = await saveReadingBlock(ctx.db, c.get("user").email, c.req.param("tag"), c.req.param("field"), await jsonBody(c));
-  return c.json({ ...out, html: readerHtml(ctx, out.html, false) }, 200, { "Cache-Control": "private, no-store" });
+  const tag = c.req.param("tag");
+  const out = await saveReadingBlock(ctx.db, c.get("user").email, tag, c.req.param("field"), await jsonBody(c));
+  return c.json({ ...out, html: readerHtml(ctx, out.html, ctx.book.byTag.get(tag)?.partId, false) }, 200, { "Cache-Control": "private, no-store" });
 });
 app.post("/api/edit/understanding", async (c) => {
   await saveUnderstanding(c.env.DB, await jsonBody(c));
@@ -373,6 +398,14 @@ app.post("/api/edit/understanding", async (c) => {
 app.post("/api/edit/section/:tag", async (c) => {
   const out = await saveSection(c.env.DB, c.get("user").email, c.req.param("tag"), await jsonBody(c));
   return c.json({ ok: true, ...out });
+});
+app.post("/api/edit/part/:tag", async (c) => {
+  const out = await savePart(c.env.DB, c.get("user").email, c.req.param("tag"), await jsonBody(c));
+  return c.json({ ok: true, ...out });
+});
+app.post("/api/edit/new-part", async (c) => {
+  const tag = await createPart(c.env.DB, c.get("user").email, await jsonBody(c));
+  return c.json({ ok: true, tag, url: `/edit/part/${tag}` });
 });
 app.post("/api/edit/new-result", async (c) => {
   const tag = await createResult(c.env.DB, c.get("user").email, await jsonBody(c));

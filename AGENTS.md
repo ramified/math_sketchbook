@@ -46,6 +46,7 @@ For a full local copy use `node scripts/backup-d1.mjs --remote --out <dir>` (GRH
 `--db small-problems --env problems` and write under `private/small-problems/` (never to a committed path).
 
 The schema is in `migrations/`. Main tables:
+- `parts`: optional books within a deployment, with their own titles, introductions, and chapter numbering.
 - `sections`: chapters and sections. `kind`, `parent_id`, `position`, `appendix`, `intro_tex`.
 - `results`: definitions, lemmas, theorems, examples, motivation and so on. `tag`, `type`, `statement_tex`, `listed`,
   `state`, `understanding`.

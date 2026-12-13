@@ -101,6 +101,16 @@ node scripts/backup-d1.mjs --remote --db small-problems --env problems --out pri
 
 ## 3. Writing content
 
+### Books
+
+Use **+ New book** in the editor to group chapters into books. Choose a book when creating or editing a
+chapter. A chapter moved to a different book goes to the end unless you choose a position. Chapters with
+**No book** appear under **Other chapters** when the site has books.
+
+Each book and the unassigned group have their own chapter and appendix numbering. Tags and permanent links
+are shared across the site. A plain `\ref{TAG}` to another book adds its short title in brackets, or its full
+title if the short title is blank. Custom `\hyperref` link text stays as written.
+
 ### Add a new result
 
 1. Go to `/edit`.

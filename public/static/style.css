@@ -78,6 +78,29 @@ pre { background: var(--code-bg); padding: 0.6rem; overflow-x: auto; border-radi
 .toc a:hover { text-decoration: underline; }
 .section-list { padding-left: 1.2rem; }
 
+.book-cards { display: grid; gap: 1rem; padding: 0; list-style: none; }
+.book-cards li { border: 1px solid var(--border); border-radius: 0.4rem; padding: 0.8rem 1rem; }
+.book-cards h2, .book-cards p { margin: 0; }
+.book-cards p { margin-top: 0.25rem; }
+.book-side-toc { display: none; }
+@media screen and (min-width: 1200px) {
+  .book-reading {
+    display: grid; grid-template-columns: minmax(12rem, 17rem) minmax(0, 46rem);
+    max-width: 65rem; margin-inline: auto; gap: 1rem; padding-left: 16px;
+  }
+  .book-reading > main { width: 100%; }
+  .book-side-toc {
+    display: block; position: sticky; top: 1rem; align-self: start;
+    max-height: calc(100vh - 2rem); overflow: auto; margin-block: 1.5rem;
+    border-right: 1px solid var(--border); padding-right: 0.75rem;
+    font: 0.9rem/1.5 system-ui, sans-serif;
+  }
+  .book-side-title { font-weight: 600; }
+  .book-side-toc li { margin-block: 0.35rem; }
+  .book-side-toc summary { cursor: pointer; }
+  .book-side-toc [aria-current] { background: var(--accent-soft); font-weight: 600; border-radius: 0.2rem; }
+}
+
 /* editor dashboard: understanding selects, hidden until toggled, in one right-hand column */
 .edit-toc:not(.show-understanding) .mark-understanding { display: none; }
 .edit-toc .toc-section-head, .edit-toc .toc-results > li, .edit-toc .understanding-controls {

@@ -596,7 +596,14 @@
     const run = async () => {
       const mine = ++seq;
       try {
-        const out = await postJSON("/api/edit/preview", { tex: textarea.value });
+        const form = textarea.form;
+        const selected = form?.querySelector("select[data-position-container]")?.selectedOptions[0];
+        const part = selected?.dataset.partId;
+        const out = await postJSON("/api/edit/preview", {
+          tex: textarea.value,
+          tag: target?.target_tag ?? form?.dataset.previewTag,
+          part_id: part === undefined ? undefined : part === "" ? null : Number(part),
+        });
         if (mine !== seq) return;
         preview.innerHTML = out.html || '<p class="muted">(empty)</p>';
         if (highlight) highlight();
@@ -610,6 +617,10 @@
       if (trackFormEdits) dirty = true;
       clearTimeout(timer);
       timer = setTimeout(run, 350);
+    });
+    textarea.addEventListener("preview-context-change", () => {
+      clearTimeout(timer);
+      run();
     });
     if (highlight) {
       wireRemarkSelection({ preview, controls: pair.querySelector(".tex-source"), getSource, getTarget, textarea });
@@ -689,19 +700,12 @@
     });
   }
 
-  // ---- result form helpers
-  function sectionsData() {
-    const el = document.getElementById("sections-data");
-    return el ? JSON.parse(el.textContent) : [];
-  }
-
-  function fillPlaceAfter(form) {
-    const sel = form.querySelector('select[name="place_after"]');
-    const secSel = form.querySelector('select[name="section_id"]');
-    if (!sel || !secSel) return;
+  // ---- editor form helpers
+  function fillPlaceAfter(form, container, groups) {
+    const sel = form.elements.place_after;
     const self = Number(sel.dataset.self);
-    const sec = sectionsData().find((s) => String(s.id) === secSel.value);
-    const same = secSel.value === secSel.dataset.current;
+    const group = groups.find((g) => String(g.id ?? "") === container.value);
+    const same = container.value === container.dataset.current;
     sel.innerHTML = "";
     const add = (value, label) => {
       const o = document.createElement("option");
@@ -709,9 +713,9 @@
       o.textContent = label;
       sel.appendChild(o);
     };
-    add("keep", same ? "(keep current position)" : "(at the end of the section)");
+    add("keep", same ? "(keep current position)" : "(at the end of the " + container.dataset.unit + ")");
     add("start", "At the beginning");
-    for (const r of sec ? sec.results : []) if (r.id !== self) add(String(r.id), "After " + r.label);
+    for (const item of group?.entries ?? []) if (item.id !== self) add(String(item.id), "After " + item.label);
   }
 
   function wireProof(fs) {
@@ -739,12 +743,15 @@
       const el = form.querySelector('[name="' + name + '"]');
       return el ? el.value : undefined;
     };
-    const place = val("place_after") ?? val("place_after_static");
+    const place = val("place_after");
     const data = { revision: Number(val("revision")), title: val("title") };
     data.place_after = place === "keep" || place === "start" || place === undefined ? place : Number(place);
     if (form.querySelector('[name="intro_tex"]')) {
       data.intro_tex = val("intro_tex");
       if (val("parent_id") !== undefined) data.parent_id = Number(val("parent_id"));
+      if (val("part_id") !== undefined) data.part_id = partId(val("part_id"));
+      data.short_title = val("short_title");
+      data.description = val("description");
       const appendixBox = form.querySelector('[name="appendix"]');
       if (appendixBox) data.appendix = appendixBox.checked;
       return data;
@@ -786,10 +793,16 @@
       if (!t.closest("fieldset.proof-edit")) wirePreview(t);
     });
     form.querySelectorAll("#proofs > fieldset.proof-edit").forEach(wireProof);
-    const secSel = form.querySelector('select[name="section_id"]');
-    if (secSel) {
-      fillPlaceAfter(form);
-      secSel.addEventListener("change", () => fillPlaceAfter(form));
+    const container = form.querySelector("select[data-position-container]");
+    if (container) {
+      const groups = JSON.parse(document.getElementById("position-data").textContent);
+      fillPlaceAfter(form, container, groups);
+      container.addEventListener("change", () => {
+        fillPlaceAfter(form, container, groups);
+        form.querySelectorAll("textarea[data-preview]").forEach((textarea) => {
+          textarea.dispatchEvent(new Event("preview-context-change"));
+        });
+      });
     }
     const addBtn = document.getElementById("add-proof");
     if (addBtn) {
@@ -864,12 +877,18 @@
     }
   }
 
+  function partId(value) {
+    return value === "" ? null : Number(value);
+  }
+
   function wireCreateForms() {
     document.querySelectorAll("form[data-create]").forEach((form) => {
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
         const data = {};
-        new FormData(form).forEach((v, k) => (data[k] = /_id$/.test(k) ? Number(v) : v));
+        new FormData(form).forEach((v, k) => {
+          data[k] = k === "part_id" ? partId(v) : /_id$/.test(k) ? Number(v) : v;
+        });
         try {
           const out = await postJSON(form.dataset.create, data);
           location.href = out.url;

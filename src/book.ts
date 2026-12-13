@@ -213,7 +213,11 @@ export function titleHtml(ctx: Ctx, title: string, fromPartId?: number | null): 
   const key = (ctx.settings.macros ?? "") + "\u0000" + title;
   let h = titleCache.get(key);
   if (h === undefined) {
-    h = renderInlineTex(title, ctx.macros);
+    // Titles are shown inside links (result headers, contents, breadcrumbs). A nested <a> makes the parser
+    // close the outer link early, so links inside a title (citations) become spans.
+    h = renderInlineTex(title, ctx.macros)
+      .replace(/<a\b[^>]*>/g, (m) => `<span${m.match(/\sclass="[^"]*"/)?.[0] ?? ""}>`)
+      .replace(/<\/a>/g, "</span>");
     if (titleCache.size > 2000) titleCache.clear();
     titleCache.set(key, h);
   }

@@ -26,7 +26,7 @@ CREATE TABLE sections (
   revision         INTEGER NOT NULL DEFAULT 1,
   created_at       TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at       TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_by       TEXT, appendix INTEGER NOT NULL DEFAULT 0 CHECK (appendix IN (0, 1)),
+  updated_by       TEXT, appendix INTEGER NOT NULL DEFAULT 0 CHECK (appendix IN (0, 1)), part_id INTEGER REFERENCES parts (id),
   CHECK ((kind = 'chapter' AND parent_id IS NULL) OR (kind = 'section' AND parent_id IS NOT NULL))
 );
 CREATE TABLE proofs (
@@ -54,17 +54,6 @@ CREATE TABLE refs (
   source_result_id INTEGER NOT NULL REFERENCES results (id),
   source_proof_id  INTEGER REFERENCES proofs (id),   -- NULL = reference from the statement
   target_tag       TEXT NOT NULL
-);
-CREATE TABLE revisions (
-  id            INTEGER PRIMARY KEY,
-  entity        TEXT NOT NULL CHECK (entity IN ('section', 'result', 'proof', 'setting')),
-  entity_key    TEXT NOT NULL,      -- row id for section/result/proof, key for setting
-  revision      INTEGER NOT NULL,
-  operation_id  TEXT NOT NULL,
-  snapshot_json TEXT NOT NULL,
-  author        TEXT,
-  created_at    TEXT NOT NULL DEFAULT (datetime('now')),
-  UNIQUE (entity, entity_key, revision)
 );
 CREATE TABLE settings (
   key      TEXT PRIMARY KEY,
@@ -133,6 +122,31 @@ CREATE TABLE ai_remark_messages (
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   created_by TEXT
 );
+CREATE TABLE parts (
+  id               INTEGER PRIMARY KEY,
+  tag              TEXT NOT NULL UNIQUE REFERENCES tags (tag),
+  title            TEXT NOT NULL,
+  short_title      TEXT NOT NULL DEFAULT '',
+  description      TEXT NOT NULL DEFAULT '',
+  intro_tex        TEXT NOT NULL DEFAULT '',
+  intro_html_cache TEXT,
+  position         INTEGER NOT NULL,
+  revision         INTEGER NOT NULL DEFAULT 1,
+  created_at       TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at       TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_by       TEXT
+);
+CREATE TABLE IF NOT EXISTS "revisions" (
+  id            INTEGER PRIMARY KEY,
+  entity        TEXT NOT NULL CHECK (entity IN ('section', 'result', 'proof', 'setting', 'part')),
+  entity_key    TEXT NOT NULL,
+  revision      INTEGER NOT NULL,
+  operation_id  TEXT NOT NULL,
+  snapshot_json TEXT NOT NULL,
+  author        TEXT,
+  created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (entity, entity_key, revision)
+);
 DELETE FROM sqlite_sequence;
 CREATE INDEX aliases_tag ON aliases (tag);
 CREATE INDEX sections_order ON sections (parent_id, position, id);
@@ -140,10 +154,10 @@ CREATE INDEX proofs_order ON proofs (result_id, position, id);
 CREATE UNIQUE INDEX refs_from_statement ON refs (source_result_id, target_tag) WHERE source_proof_id IS NULL;
 CREATE UNIQUE INDEX refs_from_proof ON refs (source_proof_id, target_tag) WHERE source_proof_id IS NOT NULL;
 CREATE INDEX refs_target ON refs (target_tag);
-CREATE INDEX revisions_op ON revisions (operation_id);
 CREATE INDEX results_order ON results (section_id, position, id);
 CREATE INDEX ai_remarks_target_status ON ai_remarks (target_tag, status);
 CREATE INDEX ai_remark_messages_remark ON ai_remark_messages (remark_id, id);
+CREATE INDEX revisions_op ON revisions (operation_id);
 CREATE TRIGGER ai_remark_first_message AFTER INSERT ON ai_remarks
 BEGIN
   INSERT INTO ai_remark_messages (remark_id, author, body, created_at, created_by)

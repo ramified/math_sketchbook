@@ -24,6 +24,20 @@
         "8788"
       ],
       "port": 8788
+    },
+    {
+      "name": "small-problems-snapshot",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev:problems",
+        "--",
+        "--port",
+        "8789",
+        "--persist-to",
+        "private/small-problems/local-snapshot"
+      ],
+      "port": 8789
     }
   ]
 }

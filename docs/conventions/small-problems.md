@@ -1,5 +1,10 @@
 # Writing conventions for Small problems
 
-- Each chapter treats one problem. Start with Motivation, which states the problem and where it comes from. Introduce the setting and notation, then give the main results with proofs and place examples right after the results they illustrate. Follow with references and comments explaining how the proof here differs from the literature. End with open points.
+- The site is split into books. The book "Small problems" holds one-chapter problems: each chapter treats one problem.
+  A larger problem gets its own book (for example "Schanuel's conjecture"): its first chapter is the Motivation and
+  statement, each later chapter is one step of the proof, and the last chapter holds references and open points.
+  The structure below then applies to the book as a whole. Numbering restarts in each book; a `\ref` to another book
+  shows the book's short title.
+- In a one-chapter problem: Start with Motivation, which states the problem and where it comes from. Introduce the setting and notation, then give the main results with proofs and place examples right after the results they illustrate. Follow with references and comments explaining how the proof here differs from the literature. End with open points.
 - Put tools used by several chapters in appendix chapters.
 - Work over $\mathbb C$ unless a chapter says otherwise.

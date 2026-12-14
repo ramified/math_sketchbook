@@ -49,7 +49,7 @@ Every new task spec must require following this file.
 
 ## Lessons from the editor's remarks (distilled 2026-12-01 from remarks #1–#52)
 
-The nightly remark run appends to this section. Last distilled through editor message id 231 (GRH book) and 232 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
+The nightly remark run appends to this section. Last distilled through editor message id 231 (GRH book) and 258 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
 numbers are evidence, not required reading; "SP #n" is remark n of the Small problems book.
 
 - **Display the formula, do not describe it.** When a statement or definition specifies a quantity, write it as a
@@ -71,7 +71,9 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   not by words ("the class of the line bundle"). In proofs, prefer displays to inline math: every defining formula
   of an auxiliary map or polynomial, every key identity and every computed value gets its own display; inline math
   is for naming symbols and short conditions. A proof with a long paragraph of inline formulas will be sent back.
-  (#25, #56, #61, #68, #69, #74, #78, #79, #82, #83, #86, #93, #94, #96; SP #29, #41, #43, #51, #69, #81, #82, #91)
+  A formula used again later is displayed in full, never as "it is" or "its value is".
+  (#25, #56, #61, #68, #69, #74, #78, #79, #82, #83, #86, #93, #94, #96; SP #29, #41, #43, #51, #69, #81, #82, #91,
+  #105)
 - **Every term a bachelor student may not know gets an unlisted (hidden) definition linked from the term**, at its
   first use in a statement: Schwartz space, metaplectic group, automorphic form, genus, dual pair, real cutoff and so
   on. This includes the standard tools of the field, which the editor asks for every time: invariants $M^G$,
@@ -96,7 +98,10 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   different spaces look contradictory, say which space each one is about and explain in a remark how one turns into
   the other. When an underived functor stands where a
   derived one is natural (a pushforward, a pullback), say what the derived functor is and why its higher terms
-  vanish. (#66, #78, #91; SP #26, #42, #62, #66, #68, #85)
+  vanish. Keep general letters ($S$, $X$) for general objects and give a special object its own descriptive name.
+  Never use one notation for two operations that can meet in one formula (the sum of points in a group and the sum
+  of points as a divisor). When a map into a group and the elements of the group or of its Lie algebra appear
+  together, give the source and target of each. (#66, #78, #91; SP #26, #42, #62, #66, #68, #85, #98, #103, #104)
 - **General first, then specialize.** State a definition or result in its natural generality (the Picard group of
   any scheme, the length of a module over any ring, the Tate twist $(n)$ for every $n\in\Z$, restriction along any
   finite Galois extension, all cohomology groups of a twist rather than only its global sections) and then
@@ -111,12 +116,18 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   for standard tools too (derivations and Kähler differentials for any ring map and module, not only for $\C/\Q$):
   go all the way to the textbook generality, not halfway. Give each lemma the largest natural range of its
   parameters (linearity over all algebraic numbers, not only over $\Q$) so that every later use is covered; when a
-  later proof needs a case the lemma does not state, generalize the lemma instead of leaving the gap.
-  (#58, #59, #67, #72; SP #60, #61, #67, #73–#77, #90, #92)
+  later proof needs a case the lemma does not state, generalize that very lemma, so that the proof cites it alone,
+  not an auxiliary lemma behind it. If a law fails in the larger range, state the formula that is true there.
+  A bundle construction is stated over any smooth base and in any rank, with its Chow groups, cohomology and
+  automorphisms, and the special cases follow in a table. A computed dimension is stated for the whole family of
+  objects the standard source treats, not only for the one needed.
+  (#58, #59, #67, #72; SP #60, #61, #67, #73–#77, #90, #92, #99, #108, #110)
 - **Motivation starts from what the reader already knows at that point of the book.** No forward references to later
   chapters or outside papers in a Motivation result. Before defining an auxiliary object (a weighted count, a gain),
   say in plain words what problem it solves in the estimate; the reader should know why it exists before reading
-  it. Introduce an object where it is first used, not sections earlier. (#42, #43, #46, #47; SP #36)
+  it. Introduce an object where it is first used, not sections earlier. Motivate a group given by formulas by the
+  structure whose automorphism group it is, with a diagram, before its multiplication law.
+  (#42, #43, #46, #47; SP #36, #97)
 - **Do not prove the trivial, do not compute the stupid.** Omit proofs of routine linear algebra and of evident
   inequalities or continuity. In a toy example that illustrates an idea, the content is the analogy; drop the
   calculation that only verifies it. (#1, #2, #44)
@@ -133,9 +144,10 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   notion used twice (with a diagram), and restructure the proof into named steps, instead of padding or cutting.
   A proposition whose proof runs over about a screen is split: each step with a statement of its own becomes a
   small lemma before it, and the proposition's proof only combines them. When a value is "forced" or a
-  construction "works", say why in one displayed line and add a small example. Define every phrase of private
-  jargon ("a map inducing scalars") where it first appears. (SP #70, #82, #83, #88, #91; editor's instruction of
-  2026-12-11)
+  construction "works", say why in one displayed line and add a small example. When steps are done in a certain
+  order, say why that order and what the other order gives. Define every phrase of private
+  jargon ("a map inducing scalars") where it first appears. (SP #70, #82, #83, #88, #91, #111; editor's instruction
+  of 2026-12-11)
 - **Choose the simplest example that is not trivial**: $2\mathbb Z\subset\mathbb Z$ rather than a rank-two lattice,
   $\mathbb Z[\zeta_3]$ rather than a messier ring; but the first case where the phenomenon is visible, e.g. the
   Teichmüller lift for $\ell=5$ written as a $5$-adic expansion, not $\omega(2)=-1$ for $\ell=3$. (#6, #7, #87)
@@ -143,7 +155,9 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   sublattice), and an example showing the converse or a weakened hypothesis fails. Give these their own listed
   Example result. When a characterization is suspected (saturated $\iff$ torsion-free quotient), state it as a
   remark or give a counterexample. Every new notion (a perfect form, $\operatorname{num}$, $\otimes\Z_\ell$) gets a
-  toy example a student can check by hand. (#5, #6, #8, #9, #76, #78, #82)
+  toy example a student can check by hand. When a definition depends on a point or a parameter, put a table of
+  concrete values right after it, and continue the same examples when a later lemma computes something new for them.
+  (#5, #6, #8, #9, #76, #78, #82; SP #95, #96)
 - **Worked numbers in full**: when a formula is illustrated numerically, compute every term for one well-chosen
   case in the text and give the remaining cases in a table. A table of the first few terms plus a growth plot helps
   for sequences. Give standard number sequences a reference table of their first values in their definition or a
@@ -154,7 +168,9 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   circles, growth of coefficients. Put objects to be compared in one coordinate system at the same scale, centre the
   origin, and place larger objects higher in a filtration picture. Show arrays of invariants in their usual shape
   (Hodge numbers as a rhombus), also in a general statement with symbolic entries, and put the shapes to be
-  compared side by side so that what changes is visible. (#10, #20, #24, #48; SP #24, #25, #84)
+  compared side by side so that what changes is visible. In a lattice picture every marked class lies on a drawn
+  lattice point; if a mark is a projection, draw the projected lattice too and say so in the caption.
+  (#10, #20, #24, #48; SP #24, #25, #84, #109)
 - **Prove with a chain of commutative diagrams, the editor's own style.** Draw the statement's maps as a diagram
   (spaces in one column, a general point and the marked point in the next columns, `mapsto` arrows). In the proof,
   put each step in its own commutative square (a map, then its differential, then a compatible map), say in one
@@ -174,7 +190,8 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   across two columns into an empty cell, e.g. `{} & & E \ar[ll, no head, "G_E"' pos=0.9]` (going left, `'` puts
   the label above). Keep labels short: no stacked sub- and superscripts in a label (introduce a short name such as
   $U^{(r)}$ for $U^{(r)}_{\Q_p}$ in the text first), and look at a screenshot of the rendered diagram before
-  finishing. Use `tikzcd` (the site does not render `tikzpicture`). (#54, #84; SP #27, #28, #34, #35, #37, #38;
+  finishing. Use `tikzcd` (the site does not render `tikzpicture`). An identity between composites of maps in a
+  statement ($f\circ g=h\circ f$) is drawn as a commutative square. (#54, #84; SP #27, #28, #34, #35, #37, #38, #102;
   editor's field diagrams, 2026-12-08)
 - **Give abstract objects a concrete model**: e.g. state $M(\mathcal G)\cong\mathbb C^{|\mathcal G|}$ as vector
   spaces instead of describing pointwise operations; say which space ($V$ or $V_\sigma$) an object lives in. Prefer
@@ -204,10 +221,11 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   state it and sketch why it is true. Never use a standard theorem silently (a rigidity or seesaw argument, a
   descent result, a general degree formula): name it, state it and cite a precise reference where it is used, and
   list the general facts behind a chain of equalities one by one. Every named theorem a remark or proof relies on
-  (Poitou–Tate duality, Quillen–Lichtenbaum, the Main Conjecture, Stickelberger) gets its own result with the
-  statement in formulas and a precise citation, before it is used. A direct proof replaces a citation only as a proof: keep the source in the
+  (Poitou–Tate duality, Quillen–Lichtenbaum, the Main Conjecture, Stickelberger, an existence theorem) gets its own
+  result with the statement in formulas and a precise citation, before it is used. Say which objects an existence
+  theorem produces and which are given in advance. A direct proof replaces a citation only as a proof: keep the source in the
   result's title, e.g. `Lemma (General members of a family) [Author, Proposition 2.12(b)]`. If one result cites two
-  sources for two different claims, split it. (#77, #81; Small problems, 2026-12-02; SP #18, #19)
+  sources for two different claims, split it. (#77, #81; Small problems, 2026-12-02; SP #18, #19, #100, #101)
 - **Order results by logical dependence.** Basic facts that a result's statement or proof uses (properties of a
   standard object, a cited theorem) come before it, as a proposition stated as a black box with references, never
   as a remark placed after the result that needs them. A remark after a result is only for consequences of it.
@@ -243,12 +261,13 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   each column right below the display. Use an `array` with `|` between the groups. (Editor's notes on cyclic
   coverings, 2026-12-08)
 - **Use the most elementary definition**, without machinery the proof never needs. Say explicitly when a formula is a
-  definition, and whether a chosen object is unique. Reserve familiar symbols for their usual meaning and use the
+  definition. A definition says what the object is, not only a formula it satisfies; a one-line consequence is not a
+  definition. Whenever a statement says "there is" or a choice is made, say whether the object is unique. Reserve familiar symbols for their usual meaning and use the
   field's standard ones: $\operatorname{AJ}$ for the Abel–Jacobi map, $\mathcal L$ for a line bundle, and write
   every sheaf or bundle in the same style (calligraphic $\mathcal V$, not plain $V$, next to $\mathcal L$). Never swap
   $\phi$ and $\varphi$; write $\varepsilon$, never $\epsilon$ (the editor's handwriting). Avoid jargon the editor
   dislikes: say "Hodge numbers", never "Hodge diamond".
-  (Small problems, 2026-12-02; SP #13, #22, #23, #24, #32, #52, #66)
+  (Small problems, 2026-12-02; SP #13, #22, #23, #24, #32, #52, #66, #93, #106)
 - **For a new space, give its basic invariants** (for a surface: Hodge numbers, Picard group, intersection matrix,
   Kodaira dimension) and show how each one is computed. A general construction (a quotient, a blow-up) states and
   proves the formula for every invariant, the Hodge numbers included, so that each example only applies it. When the

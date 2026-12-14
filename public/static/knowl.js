@@ -1,5 +1,5 @@
 // Click-to-expand references ("knowls"), in the spirit of PreTeXt.
-// A click on a.ref inserts the referenced result below the paragraph containing the link; a second click (or ×, or
+// A click on a.ref inserts the referenced result below its paragraph or display; a second click (or ×, or
 // Escape) collapses it. Boxes nest to any depth. Ctrl/Cmd/Shift/middle click still opens the full page.
 (() => {
   "use strict";
@@ -78,14 +78,23 @@
   }
 
   function blockOf(link) {
-    let el = link.parentElement;
+    let anchor = link;
+    let display = null;
+    // Find the outermost formula wrappers before considering any inner KaTeX boxes.
+    for (let el = link.parentElement; el && el !== document.body; el = el.parentElement) {
+      if (el.matches(".math-display, .katex-display, .tikzcd-line, .tikzcd")) display = el;
+      if (el.matches(".katex")) anchor = el;
+    }
+    if (display) return { el: display, inside: false };
+
+    let el = anchor.parentElement;
     while (el && el !== document.body) {
       if (el.matches("li, dd, dt, td")) return { el, inside: true };
       const d = getComputedStyle(el).display;
       if (d !== "inline" && d !== "inline-block" && d !== "contents") return { el, inside: false };
       el = el.parentElement;
     }
-    return { el: link, inside: false };
+    return { el: anchor, inside: false };
   }
 
   function close(link, refocus) {

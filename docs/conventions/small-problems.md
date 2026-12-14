@@ -8,3 +8,8 @@
 - In a one-chapter problem: Start with Motivation, which states the problem and where it comes from. Introduce the setting and notation, then give the main results with proofs and place examples right after the results they illustrate. Follow with references and comments explaining how the proof here differs from the literature. End with open points.
 - Put tools used by several chapters in appendix chapters.
 - Work over $\mathbb C$ unless a chapter says otherwise.
+- Write $d$ for the degree of a map or cover. Keep $n$ for the dimension of an abelian variety. (SP #107)
+- On an elliptic curve or abelian variety, write $\oplus$, $\ominus$ and $[m]$ for the group law. Between points,
+  $+$ and $-$ always mean sums of divisors. (SP #104)
+- Name a special projective bundle after its vector bundle, $\mathbb P\mathcal V$, with $X$ as its abbreviation
+  within a chapter. Do not use a bare $S$ for a special surface. (SP #103)

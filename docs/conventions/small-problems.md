@@ -9,7 +9,8 @@
 - Put tools used by several chapters in appendix chapters.
 - Work over $\mathbb C$ unless a chapter says otherwise.
 - Write $d$ for the degree of a map or cover. Keep $n$ for the dimension of an abelian variety. (SP #107)
-- On an elliptic curve or abelian variety, write $\oplus$, $\ominus$ and $[m]$ for the group law. Between points,
-  $+$ and $-$ always mean sums of divisors. (SP #104)
+- On an elliptic curve or abelian variety, write the group law as $x+y$, $x-y$, $mx$, and $[m]$ for the map
+  $x\mapsto mx$; never $\oplus$, which reads as a direct sum. Write divisors on it with brackets, $[x]-[0]$,
+  $\mathcal O_E([0])$. On a curve without a group law, a sum of points is a divisor. (SP #104)
 - Name a special projective bundle after its vector bundle, $\mathbb P\mathcal V$, with $X$ as its abbreviation
   within a chapter. Do not use a bare $S$ for a special surface. (SP #103)

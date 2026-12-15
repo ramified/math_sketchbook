@@ -12,7 +12,7 @@ export interface LayoutOpts {
   description?: string;
 }
 
-const ASSET_VERSION = "36"; // bump when public/static files change, so browsers fetch the new ones
+const ASSET_VERSION = "37"; // bump when public/static files change, so browsers fetch the new ones
 
 export function layout(o: LayoutOpts): string {
   const main = html`<main>

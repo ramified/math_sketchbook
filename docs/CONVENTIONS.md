@@ -49,7 +49,7 @@ Every new task spec must require following this file.
 
 ## Lessons from the editor's remarks (distilled 2026-12-01 from remarks #1–#52)
 
-The nightly remark run appends to this section. Last distilled through editor message id 231 (GRH book) and 258 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
+The nightly remark run appends to this section. Last distilled through editor message id 231 (GRH book) and 293 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
 numbers are evidence, not required reading; "SP #n" is remark n of the Small problems book.
 
 - **Display the formula, do not describe it.** When a statement or definition specifies a quantity, write it as a
@@ -64,7 +64,8 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   adjunction that produces it, not only that the construction gives some. Never point with a bare
   "this" or "the symbols in parentheses": name the object. Write every set in set-builder form in a display (a fixed
   field as $\Q(\mu_N)^H$ with $H$ in set form), every list of conditions in a `cases` environment with parallel
-  conditions, and every logical step that the reader must follow ("finitely many summands are nonzero") as a
+  conditions (formulas for different cases of one quantity go into one such display, with the condition on each
+  line, so they never look contradictory), and every logical step that the reader must follow ("finitely many summands are nonzero") as a
   displayed inequality. When a step turns an inequality into an equality (the valuation of a sum), say why. A proof
   that passes through several identifications is a displayed chain of isomorphisms, never a paragraph of sentences
   ("X identifies these with Y"). Call a class by its standard symbol ($\xi=c_1(\mathcal O_X(1))$ and where it lives),
@@ -72,8 +73,9 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   of an auxiliary map or polynomial, every key identity and every computed value gets its own display; inline math
   is for naming symbols and short conditions. A proof with a long paragraph of inline formulas will be sent back.
   A formula used again later is displayed in full, never as "it is" or "its value is".
+  "The last identity gives" is not an explanation: display the computation that gives it.
   (#25, #56, #61, #68, #69, #74, #78, #79, #82, #83, #86, #93, #94, #96; SP #29, #41, #43, #51, #69, #81, #82, #91,
-  #105)
+  #105, #113, #116)
 - **Every term a bachelor student may not know gets an unlisted (hidden) definition linked from the term**, at its
   first use in a statement: Schwartz space, metaplectic group, automorphic form, genus, dual pair, real cutoff and so
   on. This includes the standard tools of the field, which the editor asks for every time: invariants $M^G$,
@@ -100,7 +102,8 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   derived one is natural (a pushforward, a pullback), say what the derived functor is and why its higher terms
   vanish. Keep general letters ($S$, $X$) for general objects and give a special object its own descriptive name.
   Never use one notation for two operations that can meet in one formula (the sum of points in a group and the sum
-  of points as a divisor). When a map into a group and the elements of the group or of its Lie algebra appear
+  of points as a divisor), and never a symbol whose standard meaning is something else ($\oplus$ for a group law
+  reads as a direct sum). When a map into a group and the elements of the group or of its Lie algebra appear
   together, give the source and target of each. (#66, #78, #91; SP #26, #42, #62, #66, #68, #85, #98, #103, #104)
 - **General first, then specialize.** State a definition or result in its natural generality (the Picard group of
   any scheme, the length of a module over any ring, the Tate twist $(n)$ for every $n\in\Z$, restriction along any
@@ -120,13 +123,16 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   not an auxiliary lemma behind it. If a law fails in the larger range, state the formula that is true there.
   A bundle construction is stated over any smooth base and in any rank, with its Chow groups, cohomology and
   automorphisms, and the special cases follow in a table. A computed dimension is stated for the whole family of
-  objects the standard source treats, not only for the one needed.
+  objects the standard source treats, not only for the one needed. A formula for the members of a family invites
+  the question for pairs: give $\operatorname{Hom}$ and $\operatorname{Ext}$ between two members (two twists) too.
   (#58, #59, #67, #72; SP #60, #61, #67, #73–#77, #90, #92, #99, #108, #110)
 - **Motivation starts from what the reader already knows at that point of the book.** No forward references to later
   chapters or outside papers in a Motivation result. Before defining an auxiliary object (a weighted count, a gain),
   say in plain words what problem it solves in the estimate; the reader should know why it exists before reading
   it. Introduce an object where it is first used, not sections earlier. Motivate a group given by formulas by the
-  structure whose automorphism group it is, with a diagram, before its multiplication law.
+  structure whose automorphism group it is, with a diagram, before its multiplication law; then define that
+  structure in a definition and prove $\operatorname{Aut}(\text{structure})\cong$ the group in a proposition, since a
+  motivation alone proves nothing.
   (#42, #43, #46, #47; SP #36, #97)
 - **Do not prove the trivial, do not compute the stupid.** Omit proofs of routine linear algebra and of evident
   inequalities or continuity. In a toy example that illustrates an idea, the content is the analogy; drop the
@@ -135,7 +141,8 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   objects (such as a curve) that are never used later, claims in a lemma that a definition already gives, a short
   name introduced for one diagram only, and table entries that only rewrite a given object in a more complicated
   way. Ask whether each object appears again. Use the simplest notation ($\ell=[F]$, not $c_1(\mathcal O_X(F))$).
-  (#18, #45, #52, #84; SP #65, #69, #72)
+  State the basic relation ($\tau g_c=g_{-c}\tau$), not a derived form of it that says the same in a more
+  complicated way. (#18, #45, #52, #84; SP #65, #69, #72, #112)
 - **Revisions must get shorter, not longer.** When a standard source proves a step concisely, cite it instead of
   rewriting its argument, and prove only what the source does not state. When reworking a proof after a remark,
   compare its length with the previous version; if it grew, cut. Short never means skipping a key step: every
@@ -146,8 +153,9 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   small lemma before it, and the proposition's proof only combines them. When a value is "forced" or a
   construction "works", say why in one displayed line and add a small example. When steps are done in a certain
   order, say why that order and what the other order gives. Define every phrase of private
-  jargon ("a map inducing scalars") where it first appears. (SP #70, #82, #83, #88, #91, #111; editor's instruction
-  of 2026-12-11)
+  jargon ("a map inducing scalars") where it first appears. When a property checked at one point gives a conclusion
+  everywhere, say why one point is enough. (SP #70, #82, #83, #88, #91, #111, #117; editor's instruction of
+  2026-12-11)
 - **Choose the simplest example that is not trivial**: $2\mathbb Z\subset\mathbb Z$ rather than a rank-two lattice,
   $\mathbb Z[\zeta_3]$ rather than a messier ring; but the first case where the phenomenon is visible, e.g. the
   Teichmüller lift for $\ell=5$ written as a $5$-adic expansion, not $\omega(2)=-1$ for $\ell=3$. (#6, #7, #87)
@@ -169,7 +177,9 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   origin, and place larger objects higher in a filtration picture. Show arrays of invariants in their usual shape
   (Hodge numbers as a rhombus), also in a general statement with symbolic entries, and put the shapes to be
   compared side by side so that what changes is visible. In a lattice picture every marked class lies on a drawn
-  lattice point; if a mark is a projection, draw the projected lattice too and say so in the caption.
+  lattice point; if a mark is a projection, draw the projected lattice too and say so in the caption. When the
+  picture shows a plane in a lattice of higher rank, say for every drawn cone whether it is the intersection with
+  the plane, the projection, or neither, and that the full cone is not the preimage of the drawn one.
   (#10, #20, #24, #48; SP #24, #25, #84, #109)
 - **Prove with a chain of commutative diagrams, the editor's own style.** Draw the statement's maps as a diagram
   (spaces in one column, a general point and the marked point in the next columns, `mapsto` arrows). In the proof,
@@ -243,8 +253,10 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
 - **Prove "if and only if" in two marked parts**, $\Leftarrow$ and $\Rightarrow$, the easier one first. Open each part
   by saying what is assumed and what must be shown. (SP #30)
 - **Proof labels match statement labels**: parts (i), (ii) in the statement are proved under \emph{(i)}, \emph{(ii)},
-  never under (1), (2); named steps inside a part use a different style. A statement with several formulas gets one
-  proof paragraph per formula. (SP #50, #54)
+  in the order of the statement, never under (1), (2); if the proof of (i) needs (iii), reorder the statement. Never
+  mix numbered steps with the items: a step shared by several items, or a long chain of steps inside one item, is a
+  separate lemma before the result. A statement with several formulas gets one proof paragraph per formula.
+  (SP #50, #54, #114, #118)
 - **One equality per row** in an aligned chain, each justified in the right column of its own row, e.g.
   `&&\qquad\text{by \ref{TAG}(iii)}`. Do not list the justifications as (a), (b), ... below the display unless one
   is too long for the column. When a proof composes several identifications (a composition of pushforwards, the
@@ -275,6 +287,9 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   reason for each sign, and keep the formal comparison steps short. Show the invariants of all the spaces in the
   construction side by side, one column per space in the order of the construction (the original, the blow-up, the
   quotient). For a parameter space, describe the natural special loci and their intersections, at least by their
-  dimensions. Say where each hypothesis of a theorem is used and whether the result fails without it.
-  (Small problems, 2026-12-02; SP #44, #47, #84, #88)
+  dimensions, and split them by the natural discrete invariant (genus by genus). Say where each hypothesis of a
+  theorem is used and whether the result fails without it. Keep a definition intuitive: a condition that only a
+  theorem needs (a marked point fixed by an involution) is a hypothesis of that theorem, not part of the name, and
+  where this departs from the literature a remark says so. (Small problems, 2026-12-02; SP #44, #47, #84, #88,
+  #115)
 - **When deleting or retagging a result, fix every reference to it**, and say so in the reply. (SP #5)

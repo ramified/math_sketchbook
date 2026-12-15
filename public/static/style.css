@@ -201,6 +201,9 @@ details.proof > summary { cursor: pointer; }
 .tex-figure { margin: 0.8rem 0; text-align: center; }
 .tex-figure img { max-width: 100%; height: auto; }
 .katex-display { margin: 0.4rem 0; }
+/* KaTeX ends each stacked column (aligned rows, fractions) with an empty depth-strut cell that is positioned and
+   comes later, so it lies on top of the rows below the baseline and swallows their clicks (Small problems #94). */
+.katex .vlist-t2 > .vlist-r:last-child > .vlist { pointer-events: none; }
 /* Inline math glued to touching punctuation (src/latex.ts): no break next to "(" or ".", breaks inside the formula. */
 .math-nobr { white-space: nowrap; }
 .math-nobr .katex-html { white-space: normal; }

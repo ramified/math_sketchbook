@@ -1,7 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { renderTex, renderInlineTex, buildMacros, rewriteRefTargets, findRefTargets, REF_OPEN, REF_CLOSE, REF_SEP, parseBibliography } from "../src/latex.ts";
-import { fillRefs, type Book } from "../src/book.ts";
+import katex from "katex";
+import {
+  renderTex, renderInlineTex, buildMacros, rewriteRefTargets, findRefTargets, REF_OPEN, REF_CLOSE, REF_SEP, parseBibliography,
+  EQ_OPEN, EQ_MATHML_OPEN, EQREF_OPEN, EQ_CLOSE, extractEquationLabels,
+} from "../src/latex.ts";
+import { fillRefs, labelRefs, type Book } from "../src/book.ts";
 import { canonicalizeRefs, previewTex } from "../src/store.ts";
 
 const { macros, error } = buildMacros(String.raw`\newcommand{\Q}{\mathbb{Q}}
@@ -10,6 +14,75 @@ const { macros, error } = buildMacros(String.raw`\newcommand{\Q}{\mathbb{Q}}
 \renewcommand{\Re}{\operatorname{Re}}
 \newcommand{\pair}[2]{\langle #1,
   #2 \rangle} % multi-line definition`);
+
+test("text accents, TeX-only strings and qed leave shared math macros available", () => {
+  const source = String.raw`R\"ohrle, Poincar\'e, K\"unneth, L\H{o}rincz, \"{o}, \'{\i}. \texorpdfstring{\emph{A}}{B}\qed`;
+  const out = renderTex(source, {});
+  assert.equal(out.html, "<p>Röhrle, Poincaré, Künneth, Lőrincz, ö, í. <em>A</em></p>");
+  assert.deepEqual(out.warnings, []);
+  const { macros } = buildMacros(String.raw`\newcommand{\H}{\mathbb{H}}`);
+  const math = renderTex(String.raw`$\H$`, macros);
+  assert.match(math.html, /mathvariant="double-struck">H</);
+  assert.deepEqual(math.warnings, []);
+});
+
+test("unlabelled equation and align preserve KaTeX HTML", () => {
+  for (const source of [String.raw`\begin{equation}x=1\end{equation}`, String.raw`\begin{align}x&=1\\y&=2\end{align}`]) {
+    const expected = katex.renderToString(source, { displayMode: true, strict: "ignore" });
+    assert.equal(renderTex(source, {}).html, `<div class="math-display">${expected}</div>`);
+  }
+});
+
+test("labelled align marks both outputs, leaves its plain row unnumbered and preserves the annotation", () => {
+  const source = String.raw`\begin{align}
+x&=1\label{eq:first}\\[1ex]
+y&=2\\
+z&=3\tag{X}\label{eq:last}
+\end{align}`;
+  const out = renderTex(source, {});
+  assert.deepEqual(out.warnings, []);
+  assert.deepEqual(out.equationLabels, [{ label: "eq:first", tag: undefined }, { label: "eq:last", tag: "X" }]);
+  assert.deepEqual(extractEquationLabels(source), out.equationLabels);
+  for (const label of ["eq:first", "eq:last"]) {
+    assert.ok(out.html.includes(EQ_OPEN + label + EQ_CLOSE));
+    assert.ok(out.html.includes(EQ_MATHML_OPEN + label + EQ_CLOSE));
+  }
+  assert.doesNotMatch(out.html, /class="eqn-num"/);
+  assert.doesNotMatch(out.html, /id="eq-/);
+  assert.match(out.html, /<annotation[^>]*>\\begin\{align\}[\s\S]+\\tag\{X\}\\label\{eq:last\}[\s\S]+\\end\{align\}<\/annotation>/);
+});
+
+test("equation labels ignore comments, verbatim, and labels in text mode", () => {
+  const source = String.raw`% \[x\label{comment}\]
+\verb|\[x\label{verb}\]|
+\begin{verbatim}\[x\label{verbatim}\]\end{verbatim}
+\label{text}
+$x$ \[\text{\label{math-text}words}x\label{real}\]
+\texorpdfstring{A}{\[x\label{pdf}\]}`;
+  const out = renderTex(source, {});
+  assert.deepEqual(out.warnings, []);
+  assert.deepEqual(extractEquationLabels(source), [{ label: "real", tag: undefined }]);
+  assert.deepEqual(out.equationLabels, extractEquationLabels(source));
+  assert.deepEqual(extractEquationLabels(String.raw`\[\begin{matrix}a\\b\end{matrix}\label{matrix}\]`).map(({ label }) => label), ["matrix"]);
+});
+
+test("equation references escape labels and tags, share the MathML number, and never enter refs", () => {
+  const source = String.raw`\eqref{made:up} $\text{\eqref{made:up}}$ \eqref{missing} \eqref{<bad>}`;
+  const out = renderTex(source, {});
+  assert.deepEqual(out.refs, []);
+  assert.deepEqual(findRefTargets(source), []);
+  assert.deepEqual(out.equationRefs, ["made:up", "missing"]);
+  const book = { byTag: new Map(), equations: new Map([["made:up", { ownerTag: "AB22", number: "X<&" }]]) } as unknown as Book;
+  const filled = fillRefs(out.html, book);
+  const link = '<a class="eqref" href="/tag/AB22#eq-made:up">X&lt;&amp;</a>';
+  assert.equal(filled.split(link).length - 1, 2);
+  assert.match(filled, /<mtext>X&lt;&amp;<\/mtext>/);
+  assert.match(filled, /class="ref-broken" title="Unknown equation missing">\?\?missing/);
+  assert.match(filled, /class="ref-broken">\?\?&lt;bad&gt;/);
+  assert.doesNotMatch(filled, /data-tag|<bad>/);
+  assert.equal(labelRefs(renderInlineTex(String.raw`\eqref{made:up}`, {}), book), "X&lt;&amp;");
+  assert.equal(renderTex(EQ_OPEN + "made:up" + EQ_CLOSE + EQREF_OPEN + "made:up" + EQ_CLOSE, {}).html, "<p>made:upmade:up</p>");
+});
 
 test("macros: renewcommand of built-ins, multi-line, errors isolated", () => {
   const r = renderTex(String.raw`$\Re s$ $\pair{a}{b}$`, macros);

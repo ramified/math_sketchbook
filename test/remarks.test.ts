@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
+import { runInNewContext } from "node:vm";
 import { runExport } from "../scripts/export-remarks.mjs";
-import { RENDER_VERSION } from "../src/book.ts";
+import { loadBook, RENDER_VERSION } from "../src/book.ts";
 import app from "../src/index.ts";
 import { UserError, appendRemarkMessage, createRemark, deleteRemark, listRemarks, saveResult, updateRemark } from "../src/store.ts";
 import type { Env } from "../src/types.ts";
+import { sqliteD1 } from "./fixtures/sqlite-d1.ts";
 
 const migrations = new URL("../migrations/", import.meta.url);
 const author = "editor@localhost";
@@ -50,36 +52,11 @@ function fixture(t: TestContext, beforeThreads?: (sql: DatabaseSync) => void) {
   sql.exec(readFileSync(new URL("0007_remark_threads.sql", migrations), "utf8"));
   sql.exec(readFileSync(new URL("0008_parked_remarks.sql", migrations), "utf8"));
   sql.exec(readFileSync(new URL("0009_parts.sql", migrations), "utf8"));
+  sql.exec(readFileSync(new URL("0010_edit_locks.sql", migrations), "utf8"));
+  sql.exec(readFileSync(new URL("0011_equation_labels.sql", migrations), "utf8"));
 
-  // Run the application's prepared SQL and transactions against SQLite in memory.
   const queries: string[] = [];
-  function prepare(text: string) {
-    queries.push(text);
-    const statement = sql.prepare(text);
-    const bound = (params: SQLInputValue[]) => ({
-      bind: (...values: SQLInputValue[]) => bound(values),
-      first: async () => statement.get(...params) ?? null,
-      all: async () => ({ results: statement.all(...params) }),
-      run: async () => ({ results: [], meta: statement.run(...params) }),
-      execute: () => ({ results: statement.all(...params) }),
-    });
-    return bound([]);
-  }
-  const db = {
-    prepare,
-    async batch(statements: { execute: () => unknown }[]) {
-      sql.exec("BEGIN");
-      try {
-        const results = statements.map((statement) => statement.execute());
-        sql.exec("COMMIT");
-        return results;
-      } catch (error) {
-        sql.exec("ROLLBACK");
-        throw error;
-      }
-    },
-  } as unknown as D1Database;
-  return { db, sql, queries };
+  return { db: sqliteD1(sql, queries), sql, queries };
 }
 
 test("migration preserves the legacy proof note and proof saves leave its column alone", async (t) => {
@@ -90,7 +67,7 @@ test("migration preserves the legacy proof note and proof saves leave its column
     id: 1, target_tag: "AB22", field: "proof", proof_id: 1, quote: "", start_off: null, end_off: null,
     note: legacyNote, status: "open", parked: 0, ai_reply: null, source: "This is the proof.", anchor_ok: true,
     created_at: "2026-11-25 11:22:33", updated_at: "2026-11-25 11:22:33", created_by: "reviewer", updated_by: "reviewer",
-    messages: [{ id: 1, author: "editor", body: legacyNote, created_at: "2026-11-25 11:22:33" }],
+    messages: [{ id: 1, author: "editor", body: legacyNote, created_at: "2026-11-25 11:22:33", created_by: "reviewer" }],
   });
   const proof = { id: 1, revision: 1, body_tex: "An edited proof.", status: "polishing", generated_by: "human", review_notes: "Ignore this" };
   await saveResult(db, author, "AB22", { revision: 1, type: "lemma", section_id: 2, statement_tex: "Statement.", proofs: [proof, { ...proof, id: null }] });
@@ -603,4 +580,217 @@ test("inline saves update only the selected TeX, refresh rendering and reject st
   assert.equal((await save("SE22", "intro", "Stale intro")).status, 409);
   assert.equal(sql.prepare("SELECT title FROM sections WHERE tag = 'SE22'").get()?.title, "First section");
   assert.equal(sql.prepare("SELECT count(*) AS n FROM revisions").get()?.n, 7);
+});
+
+test("individual login records the configured spelling in saves and escapes remark authors", async (t) => {
+  const { db, sql } = fixture(t);
+  const origin = "https://notes.example";
+  const password = "alice-password-123";
+  const nickname = "Alice<&";
+  const env = { DB: db, ENVIRONMENT: "production", EDITORS: JSON.stringify({ [nickname]: password }) } as Env;
+  const login = await app.request(origin + "/login", {
+    method: "POST", headers: { Origin: origin }, body: new URLSearchParams({ nickname: " alice<& ", password }),
+  }, env);
+  assert.equal(login.status, 303);
+  const Cookie = login.headers.get("Set-Cookie")!.split(";")[0];
+  const request = (path: string, body?: unknown) => app.request(origin + path, body === undefined ? { headers: { Cookie } } : {
+    method: "POST", headers: { Cookie, Origin: origin, "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }, env);
+  const saved = await request("/api/edit/result/AB22", { revision: 1, type: "lemma", section_id: 2, statement_tex: "A statement." });
+  assert.equal(saved.status, 200);
+  assert.equal(sql.prepare("SELECT updated_by FROM results WHERE id = 1").get()?.updated_by, nickname);
+  assert.equal(sql.prepare("SELECT author FROM revisions WHERE entity = 'result' AND revision = 2").get()?.author, nickname);
+  assert.match(await (await request("/edit/result/AB22")).text(), /Logged in as <strong>Alice&lt;&amp;<\/strong>/);
+  const { id } = await (await request("/api/edit/remarks", { target_tag: "AB22", field: "general", note: "A note" })).json();
+  const reply = await request(`/api/edit/remarks/${id}/messages`, { body: "A reply" });
+  assert.equal(reply.status, 201);
+  assert.equal((await reply.json()).messages.at(-1).created_by, nickname);
+  const page = await (await request("/edit/remarks")).text();
+  assert.match(page, /class="remark-author">Alice&lt;&amp;<\/span>/);
+});
+
+const labelledStatement = String.raw`\[x=1\label{real}\]`;
+const storedLabels = JSON.stringify([{ label: "stored" }]);
+
+test("loadBook uses stored equation labels when the TeX matches", async (t) => {
+  const { db, sql, queries } = fixture(t);
+  sql.prepare("UPDATE results SET statement_tex = ?, equation_labels = ?, equation_labels_tex = ? WHERE id = 1")
+    .run(labelledStatement, storedLabels, labelledStatement);
+
+  const { equations } = await loadBook(db, false);
+  assert.deepEqual(equations.get("stored"), { ownerTag: "AB22", number: "(1.1)" });
+  assert.equal(equations.has("real"), false);
+  assert.equal(queries.some((query) => query.startsWith("UPDATE")), false);
+});
+
+test("loadBook extracts stale equation labels and saves them with the current TeX", async (t) => {
+  const { db, sql, queries } = fixture(t);
+  sql.prepare("UPDATE results SET statement_tex = ?, equation_labels = ?, equation_labels_tex = ? WHERE id = 1")
+    .run(labelledStatement, storedLabels, String.raw`\[x=0\label{stored}\]`);
+
+  const { equations } = await loadBook(db, false);
+  assert.deepEqual(equations.get("real"), { ownerTag: "AB22", number: "(1.1)" });
+  assert.equal(equations.has("stored"), false);
+  const row = sql.prepare("SELECT equation_labels, equation_labels_tex FROM results WHERE id = 1").get();
+  assert.equal(row?.equation_labels, JSON.stringify([{ label: "real" }]));
+  assert.equal(row?.equation_labels_tex, labelledStatement);
+
+  queries.length = 0;
+  assert.deepEqual((await loadBook(db, false)).equations, equations);
+  assert.equal(queries.some((query) => query.startsWith("UPDATE")), false);
+});
+
+test("loadBook keeps the extracted labels when the cache write fails", async (t) => {
+  const { db, sql } = fixture(t);
+  sql.prepare("UPDATE results SET statement_tex = ? WHERE id = 1").run(labelledStatement);
+  sql.exec(`CREATE TRIGGER reject_label_cache BEFORE UPDATE OF equation_labels ON results BEGIN
+    SELECT RAISE(ABORT, 'cache write failed');
+  END;`);
+
+  assert.deepEqual((await loadBook(db, false)).equations.get("real"), { ownerTag: "AB22", number: "(1.1)" });
+  assert.equal(sql.prepare("SELECT equation_labels FROM results WHERE id = 1").get()?.equation_labels, null);
+});
+
+test("saving a result stores equation labels for its statement and edited and new proofs", async (t) => {
+  const { db, sql } = fixture(t);
+  const statement = String.raw`\[x=1\label{first}\] \[x=2\tag{X}\label{second}\]`;
+  const editedProof = String.raw`\[y=1\label{edited-proof}\]`;
+  const newProof = String.raw`\[z=1\label{new-proof}\]`;
+  const proofFields = { status: "polishing", generated_by: "human" };
+  const saved = await editorRequest(db, "/api/edit/result/AB22", {
+    revision: 1, type: "lemma", section_id: 2, statement_tex: statement,
+    proofs: [{ ...proofFields, id: 1, revision: 1, body_tex: editedProof }, { ...proofFields, body_tex: newProof }],
+  });
+  assert.equal(saved.status, 200, await saved.text());
+  const row = sql.prepare("SELECT equation_labels, equation_labels_tex FROM results WHERE id = 1").get();
+  assert.equal(row?.equation_labels, JSON.stringify([{ label: "first" }, { label: "second", tag: "X" }]));
+  assert.equal(row?.equation_labels_tex, statement);
+  const proofs = sql.prepare("SELECT equation_labels, equation_labels_tex FROM proofs WHERE result_id = 1 ORDER BY position").all();
+  assert.deepEqual(proofs.map((p) => [p.equation_labels, p.equation_labels_tex]), [
+    [JSON.stringify([{ label: "edited-proof" }]), editedProof], [JSON.stringify([{ label: "new-proof" }]), newProof],
+  ]);
+});
+
+test("equation numbers follow book order and section moves reuse the cached HTML", async (t) => {
+  const { db, sql } = fixture(t);
+  sql.exec(String.raw`
+    UPDATE settings SET value = '1' WHERE key = 'fold_drafts';
+    INSERT INTO tags (tag, kind) VALUES ('AP22', 'section'), ('AB44', 'result'), ('AB55', 'result'), ('AB66', 'result');
+    INSERT INTO sections (id, tag, kind, appendix, title, intro_tex, position)
+    VALUES (5, 'AP22', 'chapter', 1, 'An appendix', '\[t=1\label{appendix}\]', 1);
+    INSERT INTO results (id, tag, type, listed, statement_tex, section_id, position, visibility, state)
+    VALUES (4, 'AB44', 'lemma', 0, '\[u=1\label{unlisted}\]', 2, 0, 'published', 'active'),
+           (5, 'AB55', 'lemma', 1, '\[v=1\label{draft}\]', 2, 0, 'draft', 'active'),
+           (6, 'AB66', 'lemma', 1, '\[w=1\label{retired}\]', 2, 0, 'published', 'retired');
+    UPDATE sections SET intro_tex = '\[a=1\label{chapter}\] \eqref{proof}' WHERE id = 1;
+    UPDATE sections SET intro_tex = '\[b=1\label{section}\]' WHERE id = 2;
+    UPDATE sections SET intro_tex = '\[a=2\label{second-chapter}\]' WHERE id = 3;
+    UPDATE results SET statement_tex = '\begin{align}x&=1\label{main}\\ y&=2\\ z&=3\tag{X<&}\label{manual}\end{align}
+      \eqref{proof} $\text{\eqref{manual}}$ \eqref{missing}' WHERE id = 1;
+    UPDATE results SET statement_tex = '\[x=9\label{main}\] \[y=9\label{second-result}\]' WHERE id = 2;
+    UPDATE proofs SET body_tex = '\begin{unclear}\[p=1\label{proof}\]\end{unclear}' WHERE id = 1;
+    UPDATE proofs SET body_tex = '\[q=1\label{draft-proof}\]', visibility = 'draft' WHERE id = 2;
+    INSERT INTO proofs (id, result_id, position, body_tex) VALUES (4, 1, 3, '\[r=1\label{next-proof}\]');
+    INSERT INTO aliases (alias, tag) VALUES ('fixture-lemma', 'AB22');
+  `);
+  const book = await loadBook(db, true);
+  assert.deepEqual([...book.equations].map(([label, equation]) => [label, equation.number]), [
+    ["chapter", "(1.1)"], ["section", "(1.2)"], ["unlisted", "(1.3)"], ["main", "(1.4)"],
+    ["manual", "X<&"], ["proof", "(1.5)"], ["next-proof", "(1.6)"], ["second-chapter", "(2.1)"],
+    ["second-result", "(2.3)"], ["appendix", "(A.1)"],
+  ]);
+  const env = { DB: db, ENVIRONMENT: "production" } as Env;
+  const page = await (await app.request("/tag/AB22", {}, env)).text();
+  assert.match(page, /id="eq-main">\(1\.4\)/);
+  assert.match(page, /<details class="proof draft-proof">[\s\S]*<details class="draft-block">[\s\S]*id="eq-proof">\(1\.5\)/);
+  assert.match(page, /class="eqref" href="\/tag\/AB22#eq-proof">\(1\.5\)/);
+  assert.match(page, /class="eqref" href="\/tag\/AB22#eq-manual">X&lt;&amp;/);
+  assert.match(page, /class="ref-broken" title="Unknown equation missing"/);
+  const duplicate = await (await app.request("/tag/AB33", {}, env)).text();
+  assert.doesNotMatch(duplicate, /id="eq-main"/);
+  assert.match(duplicate, /id="eq-second-result">\(2\.3\)/);
+  const redirect = await app.request("/tag/fixture-lemma", {}, env);
+  assert.equal(redirect.status, 301);
+  assert.equal(redirect.headers.get("Location"), "/tag/AB22");
+  assert.match(await (await app.request("/tag/AB44", {}, env)).text(), /id="eq-unlisted">\(1\.3\)/);
+  const cache = () => sql.prepare("SELECT statement_html_cache AS html FROM results WHERE id = 1").get()?.html as string;
+  const before = cache();
+  assert.ok(before);
+  assert.doesNotMatch(before, /\(1\.4\)|\(1\.5\)|id="eq-main"/);
+  const moved = await editorRequest(db, "/api/edit/section/SE22", {
+    revision: 1, title: "First section", intro_tex: String.raw`\[b=1\label{section}\]`, parent_id: 3, place_after: "start",
+  });
+  assert.equal(moved.status, 200);
+  const after = await (await app.request("/tag/AB22", {}, env)).text();
+  assert.match(after, /id="eq-main">\(2\.4\)/);
+  assert.match(after, /class="eqref" href="\/tag\/AB22#eq-proof">\(2\.5\)/);
+  assert.equal(cache(), before);
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM refs").get()?.n, 0);
+});
+
+test("equation warnings are shown in preview and on save without blocking the edit", async (t) => {
+  const { db, sql } = fixture(t);
+  sql.exec(String.raw`
+    UPDATE results SET statement_tex = '\[x=1\label{taken}\]' WHERE id = 2;
+    INSERT INTO tags (tag, kind) VALUES ('BK22', 'section');
+    INSERT INTO parts (tag, title, position) VALUES ('BK22', 'Another book', 1);
+  `);
+  const tex = String.raw`\[a=1\label{taken}\] \[b=1\label{new}\] \[c=1\label{new}\] \eqref{new} \eqref{missing}`;
+  const preview = await (await editorRequest(db, "/api/edit/preview", { tex, tag: "AB22", field: "statement" })).json();
+  assert.match(preview.html, /<mtext>new<\/mtext>/);
+  assert.doesNotMatch(preview.html, /Unknown equation new/);
+  for (const warning of [/Duplicate equation label "new"/, /"taken" already belongs to AB33/, /Unknown equation label "missing"/]) {
+    assert.match(preview.warnings.map(({ message }) => message).join("\n"), warning);
+  }
+  const saved = await editorRequest(db, "/api/edit/result/AB22", {
+    revision: 1, type: "lemma", section_id: 2, statement_tex: tex,
+  });
+  assert.equal(saved.status, 200);
+  const warnings = (await saved.json()).warnings.map(({ message }) => message).join("\n");
+  assert.match(warnings, /Duplicate equation label "new"/);
+  assert.match(warnings, /"taken" already belongs to AB33/);
+  assert.match(warnings, /Unknown equation label "missing"/);
+  assert.match((await (await editorRequest(db, "/api/edit/preview", {
+    tex: String.raw`\[x=1\label{book-intro}\]`, tag: "BK22", field: "intro",
+  })).json()).warnings[0].message, /book introduction/);
+  const part = await editorRequest(db, "/api/edit/part/BK22", {
+    revision: 1, title: "Another book", intro_tex: String.raw`\[a=1\label{book-intro}\]`,
+  });
+  assert.equal(part.status, 200);
+  assert.match((await part.json()).warnings[0].message, /book introduction/);
+  assert.equal((await loadBook(db, false)).equations.has("book-intro"), false);
+});
+
+test("the equation fragment opens nested folds and survives the private login form", () => {
+  const handlers = new Map<string, () => void>();
+  const listen = (event: string, handler: () => void) => handlers.set(event, handler);
+  const location = { hash: "#eq-proof" };
+  const outer = { open: false, parentElement: null, matches: (selector: string) => selector === "details" };
+  const inner = { ...outer, parentElement: outer };
+  let scrolled = 0;
+  const target = { parentElement: inner, scrollIntoView: () => { scrolled++; } };
+  let login: { value: string } | null = null;
+  runInNewContext(readFileSync(new URL("../public/static/proofparts.js", import.meta.url), "utf8"), {
+    location,
+    document: {
+      addEventListener: listen,
+      querySelectorAll: () => [],
+      querySelector: (selector: string) => selector.startsWith(".login-form") ? login
+        : selector.includes('id="eq-proof"') && !login ? target : null,
+    },
+    window: { addEventListener: listen },
+    requestAnimationFrame: (cb: () => void) => cb(),
+    MutationObserver: class { observe() {} },
+  });
+  handlers.get("DOMContentLoaded")!();
+  assert.equal(outer.open, true);
+  assert.equal(inner.open, true);
+  assert.equal(scrolled, 1);
+  inner.open = false;
+  handlers.get("hashchange")!();
+  assert.equal(inner.open, true);
+  assert.equal(scrolled, 2);
+  login = { value: "/tag/AB22" };
+  handlers.get("DOMContentLoaded")!();
+  assert.equal(login.value, "/tag/AB22#eq-proof");
 });

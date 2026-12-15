@@ -7,6 +7,7 @@ export interface Env {
   DEV_EDITOR_EMAIL?: string; // local development only
   EDITOR_PASSWORD?: string; // secret: `npx wrangler secret put EDITOR_PASSWORD` (at least 16 characters)
   EDITOR_NAME?: string; // name recorded as the author in the history (default "admin")
+  EDITORS?: string; // secret JSON object mapping nicknames to individual passwords
 }
 
 export const RESULT_TYPES = [
@@ -41,6 +42,7 @@ export interface RemarkMessage {
   author: "editor" | "ai";
   body: string;
   created_at: string;
+  created_by: string | null;
 }
 
 export interface RemarkRow {

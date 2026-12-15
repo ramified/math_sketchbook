@@ -5,17 +5,24 @@ Read this before you look for "the book". **The books are not in this repository
 ## What this repository is
 
 One web app (a Cloudflare Worker plus a D1 database) that serves math notebooks ("books"). The same code runs as
-two independent deployments:
+three independent deployments:
 
 | Book | Worker / URL | D1 database | Wrangler env | Visibility |
 |---|---|---|---|---|
 | GRH notes | `grh-notes` · <https://grh-notes.ramified.workers.dev> | `grh-notes` | (top level, no `--env`) | public to read |
 | Small problems | `small-problems` · `small-problems.ramified.workers.dev` | `small-problems` | `--env problems` | private: every page needs the editor login (`PRIVATE_READ = "true"`) |
+| Generalized Steinberg varieties | `steinberg-notes` · `steinberg-notes.ramified.workers.dev` | `steinberg-notes` | `--env steinberg` | public to read; several editors, each with a nickname and own password (`EDITORS` secret) |
 
 Small problems: one chapter per small problem the editor wants to understand. Its setup was specified in
 `implement_plan/tasks/2026-12-01-small-problems-book.md`. If `wrangler.toml` still shows
 `REPLACE-WITH-ID-FROM-wrangler-d1-create` under `[env.problems]`, the database has not been created yet, so the book
 has no content yet. In that case say so; it is not a lost book.
+
+Generalized Steinberg varieties: a faithful import of a research manuscript by two named authors, who agreed to its
+publication; the editors are the site owner and a friend. After the import the web version is authoritative, not the
+.tex file. Keep the authors' wording: do not restyle it by `docs/CONVENTIONS.md` unless an editor asks. Titles carry
+the manuscript's numbers ("Lemma 2.1 in the manuscript"). The import script, its checks and the review notes live in
+`private/steinberg/` (git-ignored); the same `REPLACE-WITH-ID-…` rule applies under `[env.steinberg]`.
 
 ## Where the content is
 
@@ -69,7 +76,11 @@ Open remarks can hold whole task prompts from the editor, for example remark #1 
   `revision`, set the `*_html_cache` columns to `NULL`, rebuild the `refs` rows, and add `tags`/`aliases` for new results.
 - The editor also edits by hand and from another computer. Before editing, check `revisions` for changes newer than
   what you read. Never overwrite the editor's manual edits.
-- Small problems scripts go in `private/small-problems/`, not in `scripts/`.
+- Small problems scripts go in `private/small-problems/`, not in `scripts/`; Steinberg scripts in `private/steinberg/`.
+- An editor may have the item open: check `edit_locks` (an unexpired row for the target, `result:<id>` and so on)
+  and do not write to that item until it is free. A script save does not take a lock itself.
+- Apply migrations `0010_edit_locks` and `0011_equation_labels` to **every** remote database before deploying that
+  database's worker with the new code.
 
 ## Writing style
 

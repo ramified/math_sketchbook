@@ -2,9 +2,9 @@
 // Optimistic locking: each save sends the revision it started from; if the row changed meanwhile, the
 // write_guard insert fails and the whole batch is rolled back.
 
-import { renderTex, rewriteRefTargets, findRefTargets, type Warning } from "./latex.ts";
+import { renderTex, rewriteRefTargets, findRefTargets, type Macros, type RenderOutput, type Warning } from "./latex.ts";
 import { isAlias, isTag, randomTag } from "./tags.ts";
-import { macrosFor, refInserts, loadSettings } from "./book.ts";
+import { macrosFor, refInserts, loadSettings, loadBook, type Book, type EquationOwner } from "./book.ts";
 import {
   RESULT_TYPES, PROOF_STATUSES, GENERATORS, UNDERSTANDING_LEVELS, type PartRow, type ProofRow, type ResultRow, type SectionRow,
   REMARK_FIELDS, REMARK_STATUSES, type Remark, type RemarkMessage, type RemarkRow, type RemarkStatus,
@@ -19,8 +19,83 @@ export class UserError extends Error {
   }
 }
 
+export class EditLockConflict extends UserError {
+  readonly owner: string;
+  constructor(owner: string) {
+    super(`${owner} 正在编辑这一条，请稍后。 (${owner} is editing this item. Please wait.)`, 409);
+    this.owner = owner;
+  }
+}
+
 const MAX_TEX = 200_000;
 const now = () => new Date().toISOString().replace("T", " ").slice(0, 19);
+const clockMs = "CAST(ROUND(unixepoch('subsec') * 1000) AS INTEGER)";
+const lockDurationMs = 90_000;
+
+export function sectionLockRevision(section: Pick<SectionRow, "revision" | "position">): string {
+  return JSON.stringify([section.revision, section.position]);
+}
+
+export function resultLockRevision(result: Pick<ResultRow, "revision" | "position">, proofs: Pick<ProofRow, "id" | "revision">[]): string {
+  return JSON.stringify([result.revision, result.position, [...proofs].sort((a, b) => a.id - b.id).map((proof) => [proof.id, proof.revision])]);
+}
+
+/** Match the revision strings embedded in the forms, including moves and proof-only saves. */
+function lockRevisionQuery(target: string): [string, string | number] {
+  const [kind, key] = target.split(":");
+  if (kind === "setting" && EDITABLE_SETTINGS.some((setting) => setting === key)) {
+    // Older books can still create fold_drafts on its first save.
+    return key === "fold_drafts"
+      ? ["SELECT CAST(COALESCE((SELECT revision FROM settings WHERE key = ?), 1) AS TEXT) AS revision", key]
+      : ["SELECT CAST(revision AS TEXT) AS revision FROM settings WHERE key = ?", key];
+  }
+  const id = Number(key);
+  if (Number.isSafeInteger(id) && id > 0) {
+    if (kind === "part") return ["SELECT CAST(revision AS TEXT) AS revision FROM parts WHERE id = ?", id];
+    if (kind === "section") return ["SELECT json_array(revision, position) AS revision FROM sections WHERE id = ?", id];
+    if (kind === "result") {
+      return [`SELECT json_array(r.revision, r.position, json((
+        SELECT json_group_array(json_array(id, revision))
+        FROM (SELECT id, revision FROM proofs WHERE result_id = r.id ORDER BY id)
+      ))) AS revision FROM results r WHERE r.id = ?`, id];
+    }
+  }
+  throw new UserError("No such edit target.", 404);
+}
+
+export async function editLock(db: D1Database, author: string, body: Record<string, unknown>) {
+  const target = body.target;
+  if (typeof target !== "string" || !/^(?:(?:result|section|part):[1-9]\d*|setting:[a-z_]+)$/.test(target)) {
+    throw new UserError("No such edit target.", 404);
+  }
+  const [query, key] = lockRevisionQuery(target);
+  const token = str(body.token, 128, "Lock token");
+  if (!token.trim()) throw new UserError("Missing lock token.");
+
+  const release = body.release === true;
+  const write = release
+    ? db.prepare("DELETE FROM edit_locks WHERE target = ? AND owner = ? AND token = ?").bind(target, author, token)
+    : db.prepare(`INSERT INTO edit_locks (target, owner, token, expires_at)
+        SELECT ?, ?, ?, ${clockMs} + ? WHERE EXISTS (${query})
+        ON CONFLICT(target) DO UPDATE SET owner = excluded.owner, token = excluded.token, expires_at = excluded.expires_at
+        WHERE edit_locks.owner = excluded.owner OR edit_locks.expires_at <= ${clockMs}`)
+      .bind(target, author, token, lockDurationMs, key);
+  const [, read] = await db.batch<{ revision: string; owner: string | null }>([
+    write,
+    db.prepare(`SELECT current.revision, lock.owner FROM (${query}) current
+      LEFT JOIN edit_locks lock ON lock.target = ? AND lock.owner != ?
+        ${release ? `AND lock.expires_at > ${clockMs}` : ""}`)
+      .bind(key, target, author),
+  ]);
+  const row = read.results[0];
+  if (!row) throw new UserError("No such edit target.", 404);
+  return row.owner === null ? { ok: true, revision: row.revision } : { ok: false, owner: row.owner, revision: row.revision };
+}
+
+function lockGuard(db: D1Database, target: string, author: string) {
+  return db.prepare(`INSERT INTO edit_lock_guard (owner) SELECT owner FROM edit_locks
+    WHERE target = ? AND owner != ? AND expires_at > ${clockMs}`).bind(target, author);
+}
 
 function guard(db: D1Database, table: "results" | "proofs" | "sections" | "parts" | "settings", key: string | number, revision: number) {
   const col = table === "settings" ? "key" : "id";
@@ -66,6 +141,8 @@ async function runBatch(db: D1Database, stmts: D1PreparedStatement[]) {
     await db.batch(stmts);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
+    const lockOwner = /edit lock conflict: ("(?:[^"\\]|\\.)*")/.exec(msg);
+    if (lockOwner) throw new EditLockConflict(JSON.parse(lockOwner[1]));
     if (/CHECK constraint failed/.test(msg) && /ok = 1|write_guard/.test(msg)) {
       throw new UserError("This was changed (in another tab?) after you opened it. Reload the page and redo your edit.", 409);
     }
@@ -133,13 +210,56 @@ export function unresolvedWarnings(refs: string[], ac: AliasContext, label: stri
 }
 
 /** Render a snippet for the editor's live preview (aliases resolved, warnings included). */
-export function previewTex(tex: string, ac: AliasContext, macroSrc: string) {
+export function previewTex(tex: string, ac: AliasContext, macroSrc: string, book?: Book, owner?: EquationOwner) {
   const canonical = canonicalizeRefs(tex, ac);
   const { macros, error } = macrosFor(macroSrc);
   const out = renderTex(canonical, macros, { editorPreview: true });
   const warnings = [...out.warnings, ...unresolvedWarnings(out.refs, ac, "Reference")];
+  if (book) warnings.push(...equationWarnings(book, [{ out, owner }]));
   if (error) warnings.unshift({ message: `Macro file error: ${error}` });
-  return { html: out.html, warnings };
+  const isPart = owner && book?.byTag.get(owner.ownerTag)?.kind === "part";
+  return { html: out.html, warnings, previewLabels: new Set(isPart ? [] : out.equationLabels.map(({ label }) => label)) };
+}
+
+type EquationEdit = { out: RenderOutput; owner?: EquationOwner };
+
+function equationWarnings(book: Book, edits: EquationEdit[], replacedResultTag?: string): Warning[] {
+  const warnings: Warning[] = [];
+  const incoming = new Set<string>();
+  const refs = new Set<string>();
+  const replaces = (existing: EquationOwner) => existing.ownerTag === replacedResultTag || edits.some(({ owner }) =>
+    owner?.ownerTag === existing.ownerTag && owner.proofId === existing.proofId);
+  const remaining = (label: string) => {
+    const first = book.equations.get(label);
+    return first && [first, ...(first.duplicates ?? [])].find((owner) => !replaces(owner));
+  };
+  for (const { out, owner } of edits) {
+    out.equationRefs.forEach((label) => refs.add(label));
+    const labels = new Set(out.equationLabels.map(({ label }) => label));
+    if (owner && book.byTag.get(owner.ownerTag)?.kind === "part") {
+      if (labels.size) warnings.push({ message: "Equation labels in a book introduction are not numbered." });
+      continue;
+    }
+    for (const label of labels) {
+      const other = remaining(label);
+      if (other) warnings.push({ message: `Equation label "${label}" already belongs to ${other.ownerTag}${other.proofId === undefined ? "" : " (proof)"}.` });
+      else if (incoming.has(label)) warnings.push({ message: `Equation label "${label}" is used in more than one field of this save.` });
+      incoming.add(label);
+    }
+  }
+  for (const label of refs) {
+    if (!incoming.has(label) && !remaining(label)) warnings.push({ message: `Unknown equation label "${label}" in \\eqref.` });
+  }
+  return warnings;
+}
+
+async function savedEquationWarnings(db: D1Database, edits: EquationEdit[], replacedResultTag?: string) {
+  if (!edits.some(({ out }) => out.equationLabels.length || out.equationRefs.length)) return [];
+  return equationWarnings(await loadBook(db, true), edits, replacedResultTag);
+}
+
+function addTitleEquationRefs(out: RenderOutput, title: string, macros: Macros) {
+  if (title.includes("\\eqref")) out.equationRefs.push(...renderTex(title, macros).equationRefs);
 }
 
 // ---------------------------------------------------------------------------------------------- AI remarks
@@ -222,8 +342,8 @@ function selectRemarks(db: D1Database, filters: RemarkFilters) {
     SELECT a.*, COALESCE(CASE a.field
       WHEN 'statement' THEN r.statement_tex WHEN 'proof' THEN p.body_tex WHEN 'intro' THEN s.intro_tex
     END, '') AS source,
-    (SELECT json_group_array(json_object('id', id, 'author', author, 'body', body, 'created_at', created_at))
-      FROM (SELECT id, author, body, created_at FROM ai_remark_messages WHERE remark_id = a.id ORDER BY id)) AS messages
+    (SELECT json_group_array(json_object('id', id, 'author', author, 'body', body, 'created_at', created_at, 'created_by', created_by))
+      FROM (SELECT id, author, body, created_at, created_by FROM ai_remark_messages WHERE remark_id = a.id ORDER BY id)) AS messages
     FROM ai_remarks a
     LEFT JOIN results r ON r.tag = a.target_tag
     LEFT JOIN proofs p ON p.id = a.proof_id AND p.result_id = r.id
@@ -383,6 +503,8 @@ export async function saveResult(db: D1Database, author: string, tag: string, bo
 
   statement = canonicalizeRefs(statement, ac, newAliases);
   const stmtOut = renderTex(statement, macros);
+  addTitleEquationRefs(stmtOut, title, macros);
+  const equationEdits: EquationEdit[] = [{ out: stmtOut, owner: { ownerTag: tag } }];
   warnings.push(...stmtOut.warnings.map((w) => ({ ...w, message: `Statement: ${w.message}` })));
   warnings.push(...unresolvedWarnings(stmtOut.refs, ac, "Statement"));
   if (stmtOut.refs.includes(tag)) warnings.push({ message: "The statement refers to itself." });
@@ -395,8 +517,15 @@ export async function saveResult(db: D1Database, author: string, tag: string, bo
   const op = crypto.randomUUID();
   const ts = now();
   const oldAliases = [...ac.aliasToTag].filter(([, t]) => t === tag).map(([a]) => a);
+  const [lockQuery, lockKey] = lockRevisionQuery(`result:${existing.id}`);
   const stmts: D1PreparedStatement[] = [
+    lockGuard(db, `result:${existing.id}`, author),
     guard(db, "results", existing.id, revision),
+    // A proof removed from the form has no submitted proof revision of its own.
+    ...(typeof body.lock_revision === "string" ? [
+      db.prepare(`INSERT INTO write_guard (ok) SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM (${lockQuery}) WHERE revision = ?)`)
+        .bind(lockKey, body.lock_revision),
+    ] : []),
     resultRevisionRow(db, existing.id, existing.revision, op, {
       tag, type: existing.type, title: existing.title, statement_tex: existing.statement_tex, section_id: existing.section_id,
       position: existing.position, listed: existing.listed, aliases: oldAliases,
@@ -410,6 +539,7 @@ export async function saveResult(db: D1Database, author: string, tag: string, bo
     const position = idx + 1;
     const bodyTex = canonicalizeRefs(p.body_tex, ac, newAliases);
     const out = renderTex(bodyTex, macros);
+    equationEdits.push({ out, owner: { ownerTag: tag, proofId: p.id } });
     warnings.push(...out.warnings.map((w) => ({ ...w, message: `Proof ${position}: ${w.message}` })));
     warnings.push(...unresolvedWarnings(out.refs, ac, `Proof ${position}`));
     const old = p.id === undefined ? undefined : byId.get(p.id);
@@ -427,9 +557,11 @@ export async function saveResult(db: D1Database, author: string, tag: string, bo
       stmts.push(guard(db, "proofs", p.id, p.revision));
       if (changed) {
         proofWrites.push(
-          db.prepare(`UPDATE proofs SET body_tex=?, body_html_cache=?, status=?, generated_by=?, generator_detail=?, reviewed_by=?,
+          db.prepare(`UPDATE proofs SET body_tex=?, body_html_cache=?, equation_labels=?, equation_labels_tex=?,
+                      status=?, generated_by=?, generator_detail=?, reviewed_by=?,
                       position=?, understanding=?, revision=revision+1, updated_at=?, updated_by=? WHERE id=?`)
-            .bind(fields.body_tex, out.html, fields.status, fields.generated_by, fields.generator_detail, fields.reviewed_by,
+            .bind(bodyTex, out.html, JSON.stringify(out.equationLabels), bodyTex,
+              fields.status, fields.generated_by, fields.generator_detail, fields.reviewed_by,
               position, fields.understanding, ts, author, p.id),
           revisionRow(db, "proof", p.id, p.revision + 1, op, { ...proofSnapshot(old), ...fields }, author),
         );
@@ -438,14 +570,17 @@ export async function saveResult(db: D1Database, author: string, tag: string, bo
       const id = nextProofId++;
       proofRefs.push({ proofId: id, refs: out.refs });
       proofWrites.push(
-        db.prepare(`INSERT INTO proofs (id, result_id, position, body_tex, body_html_cache, status, generated_by, generator_detail,
-                    reviewed_by, understanding, created_at, updated_at, created_by, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-          .bind(id, existing.id, position, fields.body_tex, out.html, fields.status, fields.generated_by, fields.generator_detail,
-            fields.reviewed_by, fields.understanding, ts, ts, author, author),
+        db.prepare(`INSERT INTO proofs (id, result_id, position, body_tex, body_html_cache, equation_labels, equation_labels_tex,
+                    status, generated_by, generator_detail, reviewed_by, understanding, created_at, updated_at, created_by, updated_by)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+          .bind(id, existing.id, position, bodyTex, out.html, JSON.stringify(out.equationLabels), bodyTex,
+            fields.status, fields.generated_by, fields.generator_detail, fields.reviewed_by, fields.understanding, ts, ts, author, author),
         revisionRow(db, "proof", id, 1, op, { result_id: existing.id, ...fields }, author),
       );
     }
   });
+
+  warnings.push(...await savedEquationWarnings(db, equationEdits, tag));
 
   // Ordering within the (possibly new) section.
   const siblings = (await db.prepare("SELECT id FROM results WHERE section_id = ? ORDER BY position, id").bind(sectionId).all<{ id: number }>()).results.map((r) => r.id);
@@ -470,9 +605,11 @@ export async function saveResult(db: D1Database, author: string, tag: string, bo
   stmts.push(db.prepare("DELETE FROM refs WHERE source_result_id = ?").bind(existing.id));
   for (const old of existingProofs) if (!keptIds.has(old.id)) stmts.push(db.prepare("DELETE FROM proofs WHERE id = ?").bind(old.id));
   stmts.push(
-    db.prepare(`UPDATE results SET type=?, title=?, statement_tex=?, statement_html_cache=?, section_id=?, position=?, listed=?,
+    db.prepare(`UPDATE results SET type=?, title=?, statement_tex=?, statement_html_cache=?, equation_labels=?, equation_labels_tex=?,
+                section_id=?, position=?, listed=?,
                 understanding=COALESCE(?, understanding), visibility='published', revision=revision+1, updated_at=?, updated_by=? WHERE id=?`)
-      .bind(type, title, statement, stmtOut.html, sectionId, newPosition, listed, understanding, ts, author, existing.id),
+      .bind(type, title, statement, stmtOut.html, JSON.stringify(stmtOut.equationLabels), statement,
+        sectionId, newPosition, listed, understanding, ts, author, existing.id),
     resultRevisionRow(db, existing.id, revision + 1, op, { tag, type, title, statement_tex: statement, section_id: sectionId, position: newPosition, listed, aliases: [...newAliases.keys()] }, author),
   );
   stmts.push(...proofWrites);
@@ -577,10 +714,13 @@ export async function savePart(db: D1Database, author: string, tag: string, body
   const intro = canonicalizeRefs(str(body.intro_tex, MAX_TEX, "Introduction"), ac);
   const { macros } = macrosFor((await loadSettings(db)).macros ?? "");
   const out = renderTex(intro, macros);
+  addTitleEquationRefs(out, title, macros);
   const warnings = [...out.warnings, ...unresolvedWarnings(out.refs, ac, "Introduction")];
+  warnings.push(...await savedEquationWarnings(db, [{ out, owner: { ownerTag: tag } }]));
   const op = crypto.randomUUID();
   const ts = now();
   const stmts = [
+    lockGuard(db, `part:${p.id}`, author),
     guard(db, "parts", p.id, revision),
     baselineRow(db, "part", p.id, p.revision, op, partSnapshot(p), p.updated_by),
   ];
@@ -679,11 +819,14 @@ export async function saveSection(db: D1Database, author: string, tag: string, b
   const intro = canonicalizeRefs(str(body.intro_tex, MAX_TEX, "Introduction"), ac);
   const { macros } = macrosFor((await loadSettings(db)).macros ?? "");
   const out = renderTex(intro, macros);
+  addTitleEquationRefs(out, title, macros);
   const warnings = [...out.warnings, ...unresolvedWarnings(out.refs, ac, "Introduction")];
+  warnings.push(...await savedEquationWarnings(db, [{ out, owner: { ownerTag: tag } }]));
 
   const op = crypto.randomUUID();
   const snapshot = sectionSnapshot(s);
   const stmts: D1PreparedStatement[] = [
+    lockGuard(db, `section:${s.id}`, author),
     guard(db, "sections", s.id, revision),
     // A sibling reorder can change the position without changing this section's revision.
     db.prepare("INSERT INTO write_guard (ok) SELECT 0 FROM sections WHERE id = ? AND position != ?").bind(s.id, s.position),
@@ -708,8 +851,9 @@ export async function saveSection(db: D1Database, author: string, tag: string, b
   }
   const ts = now();
   stmts.push(
-    db.prepare(`UPDATE sections SET title=?, intro_tex=?, intro_html_cache=?, parent_id=?, position=?, appendix=?, part_id=?, revision=revision+1,
-                updated_at=?, updated_by=? WHERE id=?`).bind(title, intro, out.html, parentId, newPosition, appendix, partId, ts, author, s.id),
+    db.prepare(`UPDATE sections SET title=?, intro_tex=?, intro_html_cache=?, equation_labels=?, equation_labels_tex=?,
+                parent_id=?, position=?, appendix=?, part_id=?, revision=revision+1, updated_at=?, updated_by=? WHERE id=?`)
+      .bind(title, intro, out.html, JSON.stringify(out.equationLabels), intro, parentId, newPosition, appendix, partId, ts, author, s.id),
     revisionRow(db, "section", s.id, revision + 1, op, { ...snapshot, title, intro_tex: intro, parent_id: parentId, position: newPosition, appendix, part_id: partId }, author),
   );
   await runBatch(db, stmts);
@@ -740,10 +884,12 @@ export async function saveReadingBlock(
     if (!s) throw new UserError("No such section.", 404);
     const snapshot = sectionSnapshot(s);
     stmts.push(
+      lockGuard(db, `section:${s.id}`, author),
       guard(db, "sections", s.id, revision),
       baselineRow(db, "section", s.id, s.revision, op, snapshot, s.updated_by),
-      db.prepare(`UPDATE sections SET intro_tex = ?, intro_html_cache = ?, revision = ?, updated_at = ?, updated_by = ?
-        WHERE id = ?`).bind(tex, rendered.html, nextRevision, ts, author, s.id),
+      db.prepare(`UPDATE sections SET intro_tex = ?, intro_html_cache = ?, equation_labels = ?, equation_labels_tex = ?,
+        revision = ?, updated_at = ?, updated_by = ? WHERE id = ?`)
+        .bind(tex, rendered.html, JSON.stringify(rendered.equationLabels), tex, nextRevision, ts, author, s.id),
       revisionRow(db, "section", s.id, nextRevision, op, { ...snapshot, intro_tex: tex }, author),
     );
   } else if (field === "statement") {
@@ -753,10 +899,12 @@ export async function saveReadingBlock(
     const snapshot = { tag, type: r.type, title: r.title, statement_tex: r.statement_tex, section_id: r.section_id, position: r.position, listed: r.listed, aliases };
     if (rendered.refs.includes(tag)) warnings.push({ message: "The statement refers to itself." });
     stmts.push(
+      lockGuard(db, `result:${r.id}`, author),
       guard(db, "results", r.id, revision),
       resultRevisionRow(db, r.id, r.revision, op, snapshot, r.updated_by, true),
-      db.prepare(`UPDATE results SET statement_tex = ?, statement_html_cache = ?, revision = ?, updated_at = ?, updated_by = ?
-        WHERE id = ?`).bind(tex, rendered.html, nextRevision, ts, author, r.id),
+      db.prepare(`UPDATE results SET statement_tex = ?, statement_html_cache = ?, equation_labels = ?, equation_labels_tex = ?,
+        revision = ?, updated_at = ?, updated_by = ? WHERE id = ?`)
+        .bind(tex, rendered.html, JSON.stringify(rendered.equationLabels), tex, nextRevision, ts, author, r.id),
       resultRevisionRow(db, r.id, nextRevision, op, { ...snapshot, statement_tex: tex }, author),
       db.prepare("DELETE FROM refs WHERE source_result_id = ? AND source_proof_id IS NULL").bind(r.id),
       ...refInserts(db, r.id, rendered.refs, []),
@@ -768,17 +916,22 @@ export async function saveReadingBlock(
     if (!p) throw new UserError("This proof no longer exists here. Reload the page.", 409);
     const snapshot = proofSnapshot(p);
     stmts.push(
+      lockGuard(db, `result:${p.result_id}`, author),
       guard(db, "proofs", p.id, revision),
       baselineRow(db, "proof", p.id, p.revision, op, snapshot, null),
-      db.prepare(`UPDATE proofs SET body_tex = ?, body_html_cache = ?, revision = ?, updated_at = ?, updated_by = ?
-        WHERE id = ?`).bind(tex, rendered.html, nextRevision, ts, author, p.id),
+      db.prepare(`UPDATE proofs SET body_tex = ?, body_html_cache = ?, equation_labels = ?, equation_labels_tex = ?,
+        revision = ?, updated_at = ?, updated_by = ? WHERE id = ?`)
+        .bind(tex, rendered.html, JSON.stringify(rendered.equationLabels), tex, nextRevision, ts, author, p.id),
       revisionRow(db, "proof", p.id, nextRevision, op, { ...snapshot, body_tex: tex }, author),
       db.prepare("DELETE FROM refs WHERE source_proof_id = ?").bind(p.id),
       ...refInserts(db, p.result_id, [], [{ proofId: p.id, refs: rendered.refs }]),
     );
   }
+  const proofId = field === "proof" ? int(body.proof_id, "proof id") : undefined;
+  warnings.push(...await savedEquationWarnings(db, [{ out: rendered, owner: { ownerTag: tag, proofId } }]));
   await runBatch(db, stmts);
-  return { tex, revision: nextRevision, html: rendered.html, warnings };
+  const hasEquations = rendered.equationLabels.length > 0 || rendered.equationRefs.length > 0;
+  return { tex, revision: nextRevision, html: rendered.html, warnings, hasEquations };
 }
 
 // ---------------------------------------------------------------------------------------------- settings
@@ -797,6 +950,7 @@ export async function saveSetting(db: D1Database, author: string, body: Record<s
   if (!old && key !== "fold_drafts") throw new UserError(`Setting ${key} is missing; run the seed file first.`, 500);
   const op = crypto.randomUUID();
   const stmts: D1PreparedStatement[] = [
+    lockGuard(db, `setting:${key}`, author),
     ...(!old ? [db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('fold_drafts', '0')")] : []),
     guard(db, "settings", key, revision),
     baselineRow(db, "setting", key, old?.revision ?? 1, op, { key, value: old?.value ?? "0" }, null),

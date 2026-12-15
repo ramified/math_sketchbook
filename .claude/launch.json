@@ -38,6 +38,20 @@
         "private/small-problems/local-snapshot"
       ],
       "port": 8789
+    },
+    {
+      "name": "steinberg-notes",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev:steinberg",
+        "--",
+        "--port",
+        "8790",
+        "--persist-to",
+        "private/steinberg/local"
+      ],
+      "port": 8790
     }
   ]
 }

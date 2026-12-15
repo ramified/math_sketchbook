@@ -1,7 +1,7 @@
 import { html, raw, type SafeHtml } from "../html.ts";
-import { type Ctx, type Entry, bookSections, introHtml, refLabel, titleHtml, typeName } from "../book.ts";
+import { type Ctx, type Entry, bookSections, fillRefs, introHtml, refLabel, titleHtml, typeName } from "../book.ts";
 import { escapeHtml, renderTex } from "../latex.ts";
-import { loadAliasContext } from "../store.ts";
+import { loadAliasContext, resultLockRevision, sectionLockRevision } from "../store.ts";
 import { isTag } from "../tags.ts";
 import {
   RESULT_TYPES, PROOF_STATUSES, GENERATORS, STATUS_BADGES, UNDERSTANDING_LEVELS, UNDERSTANDING_LABELS,
@@ -15,6 +15,7 @@ const resultTypeOptions = RESULT_TYPES.map((type) => ({ value: type, label: type
 const understandingOptions = UNDERSTANDING_LEVELS.map((value) => ({ value, label: UNDERSTANDING_LABELS[value] }));
 
 function page(ctx: Ctx, title: string, body: SafeHtml, opts?: { foldDrafts?: boolean; pinboard?: boolean }): string {
+  if (ctx.user && title !== "Editor") body = html`<p class="muted">Logged in as <strong>${ctx.user.email}</strong>.</p>${body}`;
   return layout({ title: `${title} — editor`, bookTitle: ctx.settings.book_title ?? "Notes", body, editor: true, ...opts });
 }
 
@@ -23,6 +24,14 @@ function jsonScript(id: string, data: unknown): SafeHtml {
   const s = JSON.stringify(data).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026");
   return raw(`<script type="application/json" id="${id}">${s}</script>`);
 }
+
+const lockNotice = html`<div class="edit-lock-notice notice" hidden>
+  <div role="status"></div>
+  <label hidden>Unsaved text
+    <textarea readonly rows="4" spellcheck="false"></textarea>
+  </label>
+  <button type="button" class="edit-lock-reload" hidden>Reload</button>
+</div>`;
 
 function options<T extends string | number>(items: readonly { value: T; label: string; partId?: number | null }[], selected: T | undefined): SafeHtml[] {
   return items.map((i) => html`<option value="${i.value}"${i.value === selected ? raw(" selected") : ""}${i.partId === undefined ? "" : html` data-part-id="${i.partId ?? ""}"`}>${i.label}</option>`);
@@ -91,6 +100,7 @@ const remarkTokens = new RegExp([
   /(?<display>\$\$(?:\\[\s\S]|[^\\])*?\$\$|\\\[(?:\\[\s\S]|[^\\])*?\\\])/,
   /(?<inline>\$(?!\$)(?:\\[\s\S]|[^\\$])*\$|\\\((?:\\[\s\S]|[^\\])*?\\\))/,
   /\\ref\{(?<ref>[^{}\r\n]*)\}/,
+  /(?<eqref>\\eqref\{[^{}\r\n]*\})/,
   /\\hyperref\[(?<target>[^\]\r\n]*)\]\{(?<words>(?:[^{}]|\{[^{}]*\})*)\}/,
   /\\[$\\]|\$\$?(?:(?!\\[[(])[^$\r\n])*/,
   /(?<word>[\p{L}\p{N}\p{M}_]+)/u,
@@ -101,18 +111,23 @@ function renderRemarkBody(ctx: Ctx, source: string, aliases: ReadonlyMap<string,
   let out = "";
   for (const match of source.matchAll(remarkTokens)) {
     const [token] = match;
-    const { display, inline, ref, target, words, word } = match.groups!;
+    const { display, inline, ref, eqref, target, words, word } = match.groups!;
     out += escapeHtml(source.slice(end, match.index));
     end = match.index + token.length;
+    if (eqref) {
+      out += fillRefs(renderTex(eqref, ctx.macros).html.slice(3, -4), ctx.book, partId);
+      continue;
+    }
     if (display || inline) {
       const rendered = renderTex(token, ctx.macros, { editorPreview: true });
       if (!rendered.warnings.length) {
+        const math = fillRefs(rendered.html, ctx.book, partId);
         if (display && rendered.html.startsWith('<div class="math-display"><span class="katex-display">')) {
-          out += rendered.html;
+          out += math;
           continue;
         }
         if (inline && rendered.html.startsWith('<p><span class="katex">') && rendered.html.endsWith("</p>")) {
-          out += rendered.html.slice(3, -4);
+          out += math.slice(3, -4);
           continue;
         }
       }
@@ -184,8 +199,9 @@ function remarkTemplates(): SafeHtml {
 }
 
 function remarkMessage(message?: RenderedRemark["messages"][number]): SafeHtml {
+  const author = message?.author === "ai" ? "AI" : message?.created_by && message.created_by !== "admin" ? message.created_by : "Editor";
   return html`<li class="remark-message" data-author="${message?.author ?? ""}">
-    <div class="remark-meta"><span class="remark-author">${message ? message.author === "ai" ? "AI" : "Editor" : ""}</span>
+    <div class="remark-meta"><span class="remark-author">${message ? author : ""}</span>
       <time datetime="${message ? message.created_at.replace(" ", "T") + "Z" : ""}">${message ? message.created_at + " UTC" : ""}</time></div>
     <div class="remark-message-body">${message ? raw(message.body_html) : ""}</div>
   </li>`;
@@ -364,7 +380,8 @@ export function resultEditPage(ctx: Ctx, r: ResultRow, proofs: ProofRow[], alias
 ${nav}
 ${restore ? html`<p class="notice">Form pre-filled from revision ${restore.revision} (${restore.entity}). Review it, then press <strong>Save &amp; publish</strong> to restore — or <a href="/edit/result/${r.tag}">discard</a>.</p>` : ""}
 ${jsonScript("position-data", sections)}
-<form id="edit-form" data-save-url="/api/edit/result/${r.tag}" data-public-url="/tag/${r.tag}">
+<form id="edit-form" data-save-url="/api/edit/result/${r.tag}" data-public-url="/tag/${r.tag}" data-preview-tag="${r.tag}"
+  data-lock-target="result:${r.id}" data-lock-revision="${resultLockRevision(r, proofs)}"${restore ? raw(" data-restored") : ""}>
   <input type="hidden" name="revision" value="${r.revision}">
   <div class="meta-grid">
     <label>Type <select name="type">${options(resultTypeOptions, type)}</select></label>
@@ -383,6 +400,7 @@ ${jsonScript("position-data", sections)}
   <button type="button" id="add-proof">+ Add proof</button>
   <template id="proof-template">${proofFieldset(r.tag, { status: "polishing", generated_by: "human" })}</template>
   <div class="save-bar">
+    ${lockNotice}
     <button type="submit" class="primary">Save &amp; publish</button> <span id="save-status" role="status"></span>
     <small>Ctrl+S also saves.</small>
   </div>
@@ -423,7 +441,8 @@ export function sectionEditPage(ctx: Ctx, s: SectionRow): string {
 <p class="breadcrumb"><a href="/edit">Editor</a> › <span data-pin-label>${e ? editorLabel(ctx, e) : s.tag}</span> <code>${s.tag}</code> · <a href="/tag/${s.tag}" target="_blank" rel="noopener">public page ↗</a> · ${readSectionLink(s.tag)}</p>
 ${nav}
 ${jsonScript("position-data", groups)}
-<form id="edit-form" data-save-url="/api/edit/section/${s.tag}" data-public-url="/tag/${s.tag}">
+<form id="edit-form" data-save-url="/api/edit/section/${s.tag}" data-public-url="/tag/${s.tag}" data-preview-tag="${s.tag}"
+  data-lock-target="section:${s.id}" data-lock-revision="${sectionLockRevision(s)}">
   <input type="hidden" name="revision" value="${s.revision}">
   <div class="meta-grid">
     <label class="span2">Title <input name="title" value="${s.title}"></label>
@@ -436,7 +455,7 @@ ${jsonScript("position-data", groups)}
     <label>Position <select name="place_after" data-self="${s.id}"><option value="keep">(keep current position)</option></select></label>
   </div>
   ${texPair("intro_tex", s.intro_tex, 6, "Introduction", remarkAnchor(s.tag, "intro"))}
-  <div class="save-bar"><button type="submit" class="primary">Save &amp; publish</button> <span id="save-status" role="status"></span></div>
+  <div class="save-bar">${lockNotice}<button type="submit" class="primary">Save &amp; publish</button> <span id="save-status" role="status"></span></div>
   <ul id="save-warnings" class="warnings"></ul>
 </form>
 ${remarksPanel(s.tag, "section")}
@@ -448,7 +467,8 @@ export function partEditPage(ctx: Ctx, part: PartRow): string {
 <p class="breadcrumb"><a href="/edit">Editor</a> › ${part.title} <code>${part.tag}</code>
  · <a href="/tag/${part.tag}" target="_blank" rel="noopener">public page ↗</a> · <a href="/edit/history/${part.tag}">history</a></p>
 <h1>Edit book</h1>
-<form id="edit-form" data-save-url="/api/edit/part/${part.tag}" data-public-url="/tag/${part.tag}" data-preview-tag="${part.tag}">
+<form id="edit-form" data-save-url="/api/edit/part/${part.tag}" data-public-url="/tag/${part.tag}" data-preview-tag="${part.tag}"
+  data-lock-target="part:${part.id}" data-lock-revision="${part.revision}">
   <input type="hidden" name="revision" value="${part.revision}">
   <div class="meta-grid">
     <label>Title <input name="title" value="${part.title}"></label>
@@ -460,12 +480,12 @@ export function partEditPage(ctx: Ctx, part: PartRow): string {
     </select></label>
   </div>
   ${texPair("intro_tex", part.intro_tex, 6, "Introduction")}
-  <div class="save-bar"><button type="submit" class="primary">Save &amp; publish</button> <span id="save-status" role="status"></span></div>
+  <div class="save-bar">${lockNotice}<button type="submit" class="primary">Save &amp; publish</button> <span id="save-status" role="status"></span></div>
   <ul id="save-warnings" class="warnings"></ul>
 </form>`);
 }
 
-function readingBlock(tag: string, field: "intro" | "statement" | "proof", tex: string, revision: number, rendered: string, proofId: number | null = null): SafeHtml {
+function readingBlock(tag: string, field: "intro" | "statement" | "proof", tex: string, revision: number, rendered: string, lockTarget: string, proofId: number | null = null): SafeHtml {
   const label = { intro: "Introduction", statement: "Statement", proof: "Proof" }[field];
   return html`<div class="reading-block" data-block="${field}" data-pin-tag="${tag}"${field === "intro" ? "" : html` id="${remarkAnchor(tag, field, proofId)}"`}>
   <div class="reading-view">
@@ -477,7 +497,7 @@ function readingBlock(tag: string, field: "intro" | "statement" | "proof", tex: 
   </div>
   <p class="reading-status" role="status"></p>
   <ul class="reading-warnings warnings"></ul>
-  ${jsonScript(`block-${tag}-${field}${proofId === null ? "" : "-" + proofId}`, { tex, revision, target_tag: tag, field, proof_id: proofId, label })}
+  ${jsonScript(`block-${tag}-${field}${proofId === null ? "" : "-" + proofId}`, { tex, revision, target_tag: tag, field, proof_id: proofId, label, lockTarget })}
 </div>`;
 }
 
@@ -486,11 +506,15 @@ export async function sectionReadPage(ctx: Ctx, s: SectionRow, results: ResultRo
   const unfolded = { ...ctx, settings: { ...ctx.settings, fold_drafts: "0" } };
   const nav = sectionNavigation(ctx, s, true);
   const blocks = [];
+  const revisions = { [`section:${s.id}`]: sectionLockRevision(s) };
   for (const r of results) {
-    blocks.push(await resultBlock(unfolded, r, proofsBy.get(r.id) ?? [], "page", (rendered, proof) =>
+    const lockTarget = `result:${r.id}`;
+    const proofs = proofsBy.get(r.id) ?? [];
+    revisions[lockTarget] = resultLockRevision(r, proofs);
+    blocks.push(await resultBlock(unfolded, r, proofs, "page", (rendered, proof) =>
       proof
-        ? readingBlock(r.tag, "proof", proof.body_tex, proof.revision, rendered, proof.id)
-        : readingBlock(r.tag, "statement", r.statement_tex, r.revision, rendered),
+        ? readingBlock(r.tag, "proof", proof.body_tex, proof.revision, rendered, lockTarget, proof.id)
+        : readingBlock(r.tag, "statement", r.statement_tex, r.revision, rendered, lockTarget),
     ));
   }
   const children = ctx.book.sectionsOf.get(s.id) ?? [];
@@ -509,12 +533,14 @@ ${nav}
   </ul>
 </nav>
 <div class="whole-section">
-  <div class="intro" id="section-intro">${readingBlock(s.tag, "intro", s.intro_tex, s.revision, await introHtml(unfolded, s))}</div>
+  <div class="intro" id="section-intro">${readingBlock(s.tag, "intro", s.intro_tex, s.revision, await introHtml(unfolded, s), `section:${s.id}`)}</div>
   ${blocks}
 </div>
+${jsonScript("reading-lock-revisions", revisions)}
 <template id="reading-edit-template">
   <form class="reading-form">
     ${texPair("tex", "")}
+    ${lockNotice}
     <button type="submit" class="primary">Save</button>
     <button type="button" class="reading-cancel">Cancel</button>
     <span class="save-status" role="status"></span>
@@ -527,11 +553,11 @@ ${nav}`, { foldDrafts: false, pinboard: true });
 export function settingsPage(ctx: Ctx, rows: { key: string; value: string; revision: number }[]): string {
   const get = (k: string) => rows.find((r) => r.key === k) ?? { key: k, value: "", revision: 1 };
   const form = (key: string, label: string, field: SafeHtml, help: SafeHtml | string = "") => html`
-<form class="setting-form" data-save-url="/api/edit/setting" data-key="${key}">
+<form class="setting-form" data-save-url="/api/edit/setting" data-key="${key}" data-lock-target="setting:${key}" data-lock-revision="${get(key).revision}">
   <input type="hidden" name="revision" value="${get(key).revision}">
   <h2>${label}</h2>${help ? html`<p class="muted">${help}</p>` : ""}
   ${field}
-  <div class="save-bar"><button type="submit" class="primary">Save</button> <span class="save-status" role="status"></span> <a href="/edit/history/setting:${key}">history</a></div>
+  <div class="save-bar">${lockNotice}<button type="submit" class="primary">Save</button> <span class="save-status" role="status"></span> <a href="/edit/history/setting:${key}">history</a></div>
 </form>`;
   return page(ctx, "Settings", html`<p class="breadcrumb"><a href="/edit">Editor</a> › Settings</p>
 ${form("book_title", "Book title", html`<input name="value" value="${get("book_title").value}">`)}
@@ -572,14 +598,15 @@ export function historyPage(ctx: Ctx, heading: string, items: HistoryItem[], res
   })}</ol>`);
 }
 
-export function loginPage(ctx: Ctx | null, next: string, error: string | null): string {
+export function loginPage(ctx: Ctx | null, next: string, error: string | null, individual = false): string {
   return layout({
     title: "Editor login", bookTitle: ctx?.settings.book_title ?? "Notes", pinboard: false,
     body: html`<h1>Editor login</h1>
 ${error ? html`<p class="warning">${error}</p>` : ""}
 <form method="post" action="/login" class="login-form">
   <input type="hidden" name="next" value="${next}">
-  <label>Password <input type="password" name="password" autocomplete="current-password" required autofocus></label>
+  ${individual ? html`<label>Nickname <input name="nickname" autocomplete="username" required autofocus></label>
+  ` : ""}<label>Password <input type="password" name="password" autocomplete="current-password" required${individual ? "" : " autofocus"}></label>
   <button type="submit">Log in</button>
 </form>`,
   });

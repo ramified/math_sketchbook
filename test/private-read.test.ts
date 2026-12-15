@@ -48,6 +48,7 @@ test("private login and logout work without a session and include noindex", asyn
   const page = await app.request(`${origin}/login`, {}, privateEnv);
   assert.equal(page.status, 200);
   assert.equal(page.headers.get("X-Robots-Tag"), "noindex");
+  assert.doesNotMatch(await page.text(), /autocomplete="username"/);
 
   const unconfigured = await app.request(`${origin}/login`, {}, { ...privateEnv, EDITOR_PASSWORD: undefined });
   assert.equal(unconfigured.status, 500);
@@ -68,6 +69,32 @@ test("private login and logout work without a session and include noindex", asyn
   assert.equal(logout.headers.get("Location"), "/");
   assert.match(logout.headers.get("Set-Cookie") ?? "", /^small_problems_session=; .*Max-Age=0$/);
   assert.equal(logout.headers.get("X-Robots-Tag"), "noindex");
+});
+
+test("individual login gives the same page, status and delay for either wrong credential", async () => {
+  const env = { ...privateEnv, EDITORS: JSON.stringify({ alice: password + "1" }) };
+  const page = await app.request(`${origin}/login`, {}, env);
+  assert.match(await page.text(), /Nickname.*autocomplete="username"[\s\S]*Password.*autocomplete="current-password"/);
+  const login = async (nickname: string, password: string) => {
+    const start = Date.now();
+    const response = await app.request(`${origin}/login`, {
+      method: "POST", headers: { Origin: origin }, body: new URLSearchParams({ nickname, password }),
+    }, env);
+    return { response, elapsed: Date.now() - start };
+  };
+  const [{ response: unknown, elapsed: unknownMs }, { response: wrong, elapsed: wrongMs }] = await Promise.all([
+    login("unknown", password + "1"), login("alice", password),
+  ]);
+  assert.equal(unknown.status, 401);
+  assert.equal(wrong.status, 401);
+  assert.ok(unknownMs >= 950 && wrongMs >= 950);
+  assert.equal(unknown.headers.get("Set-Cookie"), null);
+  const body = await wrong.text();
+  assert.match(body, /Wrong nickname or password\./);
+  assert.equal(await unknown.text(), body);
+  const { response: correct } = await login(" ALICE ", password + "1");
+  assert.equal(correct.status, 303);
+  assert.match(correct.headers.get("Set-Cookie") ?? "", /^small_problems_session=\d+\.[\w-]+\.[\w-]{43};/);
 });
 
 test("private macros require a session signed for the configured cookie name", async () => {

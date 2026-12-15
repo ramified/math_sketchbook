@@ -2,14 +2,13 @@ import { Hono, type Context } from "hono";
 import type { Env, PartRow, ProofRow, ResultRow, SectionRow, User } from "./types.ts";
 import { loadCtx, loadSettings, rebuildAll, fillRefs, readerHtml, type Ctx } from "./book.ts";
 import {
-  authenticate, canEdit, checkPassword, createSession, sessionCookieHeader, clearSessionCookieHeader, loginConfigured,
-  NOT_CONFIGURED,
+  authenticate, canEdit, checkPassword, createSession, sessionCookieHeader, clearSessionCookieHeader, loginConfigurationError,
 } from "./auth.ts";
 import { isTag } from "./tags.ts";
 import * as reader from "./views/reader.ts";
 import * as editor from "./views/editor.ts";
 import {
-  UserError, saveResult, createResult, createSection, saveSection, createPart, savePart, saveSetting, saveUnderstanding, loadAliasContext, previewTex,
+  UserError, EditLockConflict, editLock, saveResult, createResult, createSection, saveSection, createPart, savePart, saveSetting, saveUnderstanding, loadAliasContext, previewTex,
   appendRemarkMessage, createRemark, deleteRemark, listRemarks, parseRemarkStatus, saveReadingBlock, updateRemark,
 } from "./store.ts";
 
@@ -155,22 +154,26 @@ app.get("/login", async (c) => {
   const next = safeNext(c.req.query("next"));
   if ((await authenticate(c.req.raw, c.env)).ok) return c.redirect(next, 303);
   const ctx = await loadCtx(c.env, false);
-  if (!loginConfigured(c.env)) return c.body(editor.errorPage(ctx, 500, NOT_CONFIGURED), 500, htmlHeaders);
-  return c.body(editor.loginPage(ctx, next, null), 200, htmlHeaders);
+  const error = loginConfigurationError(c.env);
+  if (error) return c.body(editor.errorPage(ctx, 500, error), 500, htmlHeaders);
+  return c.body(editor.loginPage(ctx, next, null, c.env.EDITORS !== undefined), 200, htmlHeaders);
 });
 
 app.post("/login", async (c) => {
   if (!sameOrigin(c)) return c.text("Cross-site request refused.", 403);
   const ctx = await loadCtx(c.env, false);
-  if (!loginConfigured(c.env)) return c.body(editor.errorPage(ctx, 500, NOT_CONFIGURED), 500, htmlHeaders);
+  const error = loginConfigurationError(c.env);
+  if (error) return c.body(editor.errorPage(ctx, 500, error), 500, htmlHeaders);
+  const individual = c.env.EDITORS !== undefined;
   const form = await c.req.parseBody();
   const next = safeNext(form.next);
   const password = typeof form.password === "string" ? form.password : "";
-  if (!(await checkPassword(c.env, password))) {
+  const nickname = typeof form.nickname === "string" ? form.nickname : "";
+  if (!(await checkPassword(c.env, password, nickname))) {
     await new Promise((r) => setTimeout(r, 1000)); // slow down guessing
-    return c.body(editor.loginPage(ctx, next, "Wrong password."), 401, htmlHeaders);
+    return c.body(editor.loginPage(ctx, next, individual ? "Wrong nickname or password." : "Wrong password.", individual), 401, htmlHeaders);
   }
-  c.header("Set-Cookie", sessionCookieHeader(c.env, await createSession(c.env)));
+  c.header("Set-Cookie", sessionCookieHeader(c.env, await createSession(c.env, Date.now(), nickname)));
   return c.redirect(next, 303);
 });
 
@@ -210,12 +213,12 @@ app.use("/edit/*", requireEditor);
 app.use("/api/edit/*", requireEditor);
 
 app.get("/edit", async (c) => {
-  const ctx = await loadCtx(c.env, true);
+  const ctx = await loadCtx(c.env, true, c.get("user"));
   return c.body(editor.dashboardPage(ctx, c.get("user")), 200, htmlHeaders);
 });
 
 app.get("/edit/remarks", async (c) => {
-  const ctx = await loadCtx(c.env, true);
+  const ctx = await loadCtx(c.env, true, c.get("user"));
   const status = c.req.query("status") || "active";
   const statuses = status === "all" || status === "parked" ? undefined
     : status === "active" ? ["open", "done", "wontfix"] as const
@@ -233,7 +236,7 @@ app.get("/edit/remarks", async (c) => {
 
 app.get("/edit/result/:tag", async (c) => {
   const tag = c.req.param("tag");
-  const ctx = await loadCtx(c.env, true);
+  const ctx = await loadCtx(c.env, true, c.get("user"));
   const r = await c.env.DB.prepare("SELECT * FROM results WHERE tag = ?").bind(tag).first<ResultRow>();
   if (!r) return c.body(editor.errorPage(ctx, 404, "No such result."), 404, htmlHeaders);
   const proofs = (await proofsFor(c.env.DB, { resultId: r.id }, true)).get(r.id) ?? [];
@@ -255,21 +258,21 @@ app.get("/edit/result/:tag", async (c) => {
 });
 
 app.get("/edit/section/:tag", async (c) => {
-  const ctx = await loadCtx(c.env, true);
+  const ctx = await loadCtx(c.env, true, c.get("user"));
   const s = await c.env.DB.prepare("SELECT * FROM sections WHERE tag = ?").bind(c.req.param("tag")).first<SectionRow>();
   if (!s) return c.body(editor.errorPage(ctx, 404, "No such section."), 404, htmlHeaders);
   return c.body(editor.sectionEditPage(ctx, s), 200, htmlHeaders);
 });
 
 app.get("/edit/part/:tag", async (c) => {
-  const ctx = await loadCtx(c.env, true);
+  const ctx = await loadCtx(c.env, true, c.get("user"));
   const part = await ctx.db.prepare("SELECT * FROM parts WHERE tag = ?").bind(c.req.param("tag")).first<PartRow>();
   if (!part) return c.body(editor.errorPage(ctx, 404, "No such book."), 404, privateHtmlHeaders);
   return c.body(editor.partEditPage(ctx, part), 200, privateHtmlHeaders);
 });
 
 app.get("/edit/section/:tag/read", async (c) => {
-  const ctx = await loadCtx(c.env, true);
+  const ctx = await loadCtx(c.env, true, c.get("user"));
   const s = await ctx.db.prepare("SELECT * FROM sections WHERE tag = ?").bind(c.req.param("tag")).first<SectionRow>();
   if (!s) return c.body(editor.errorPage(ctx, 404, "No such section."), 404, privateHtmlHeaders);
   const [{ results }, proofs] = await Promise.all([
@@ -280,14 +283,14 @@ app.get("/edit/section/:tag/read", async (c) => {
 });
 
 app.get("/edit/settings", async (c) => {
-  const ctx = await loadCtx(c.env, true);
+  const ctx = await loadCtx(c.env, true, c.get("user"));
   const { results } = await c.env.DB.prepare("SELECT key, value, revision FROM settings").all<{ key: string; value: string; revision: number }>();
   return c.body(editor.settingsPage(ctx, results), 200, htmlHeaders);
 });
 
 app.get("/edit/history/:key", async (c) => {
   const key = c.req.param("key");
-  const ctx = await loadCtx(c.env, true);
+  const ctx = await loadCtx(c.env, true, c.get("user"));
   const db = c.env.DB;
   if (key.startsWith("setting:")) {
     const k = key.slice("setting:".length);
@@ -343,7 +346,7 @@ app.get("/api/edit/remarks", async (c) => {
     await c.env.DB.prepare("SELECT id FROM sections WHERE tag = ?").bind(section).first<{ id: number }>();
   if (section !== undefined && !sectionRow) throw new UserError("No such section.", 404);
   const remarks = await listRemarks(c.env.DB, { tag: c.req.query("tag"), statuses, sectionId: sectionRow?.id });
-  return c.json(await editor.renderRemarks(await loadCtx(c.env, true), remarks), 200, { "Cache-Control": "private, no-store" });
+  return c.json(await editor.renderRemarks(await loadCtx(c.env, true, c.get("user")), remarks), 200, { "Cache-Control": "private, no-store" });
 });
 app.post("/api/edit/remarks", async (c) => {
   const id = await createRemark(c.env.DB, c.get("user").email, await jsonBody(c));
@@ -352,17 +355,17 @@ app.post("/api/edit/remarks", async (c) => {
 app.get("/api/edit/remarks/:id", async (c) => {
   const [remark] = await listRemarks(c.env.DB, { id: remarkId(c.req.param("id")) });
   if (!remark) throw new UserError("No such remark.", 404);
-  const [rendered] = await editor.renderRemarks(await loadCtx(c.env, true), [remark]);
+  const [rendered] = await editor.renderRemarks(await loadCtx(c.env, true, c.get("user")), [remark]);
   return c.json(rendered, 200, { "Cache-Control": "private, no-store" });
 });
 app.post("/api/edit/remarks/:id", async (c) => {
   const remark = await updateRemark(c.env.DB, c.get("user").email, remarkId(c.req.param("id")), await jsonBody(c));
-  const [rendered] = await editor.renderRemarks(await loadCtx(c.env, true), [remark]);
+  const [rendered] = await editor.renderRemarks(await loadCtx(c.env, true, c.get("user")), [remark]);
   return c.json({ ok: true, remark: rendered }, 200, { "Cache-Control": "private, no-store" });
 });
 app.post("/api/edit/remarks/:id/messages", async (c) => {
   const remark = await appendRemarkMessage(c.env.DB, c.get("user").email, remarkId(c.req.param("id")), await jsonBody(c));
-  const [rendered] = await editor.renderRemarks(await loadCtx(c.env, true), [remark]);
+  const [rendered] = await editor.renderRemarks(await loadCtx(c.env, true, c.get("user")), [remark]);
   return c.json(rendered, 201, { "Cache-Control": "private, no-store" });
 });
 app.post("/api/edit/remarks/:id/delete", async (c) => {
@@ -373,12 +376,19 @@ app.post("/api/edit/remarks/:id/delete", async (c) => {
 app.post("/api/edit/preview", async (c) => {
   const body = await jsonBody(c);
   const tex = typeof body.tex === "string" ? body.tex.slice(0, 200_000) : "";
-  const ctx = await loadCtx(c.env, true);
+  const ctx = await loadCtx(c.env, true, c.get("user"));
   const ac = await loadAliasContext(c.env.DB);
-  const { html, warnings } = previewTex(tex, ac, ctx.settings.macros ?? "");
   const source = typeof body.tag === "string" ? ctx.book.byTag.get(body.tag) : undefined;
+  const proofId = typeof body.proof_id === "number" ? body.proof_id : undefined;
+  const owner = source && (body.field !== "proof" || proofId !== undefined) ? { ownerTag: source.tag, proofId } : undefined;
+  const { html, warnings, previewLabels } = previewTex(tex, ac, ctx.settings.macros ?? "", ctx.book, owner);
   const partId = body.part_id === null || typeof body.part_id === "number" ? body.part_id : source?.partId;
-  return c.json({ html: fillRefs(html, ctx.book, partId), warnings });
+  return c.json({ html: fillRefs(html, ctx.book, partId, { owner, previewLabels }), warnings });
+});
+
+app.post("/api/edit/lock", async (c) => {
+  const out = await editLock(c.env.DB, c.get("user").email, await jsonBody(c));
+  return c.json(out, 200, { "Cache-Control": "private, no-store" });
 });
 
 app.post("/api/edit/result/:tag", async (c) => {
@@ -386,10 +396,14 @@ app.post("/api/edit/result/:tag", async (c) => {
   return c.json({ ok: true, ...out });
 });
 app.post("/api/edit/block/:tag/:field", async (c) => {
-  const ctx = await loadCtx(c.env, true);
+  const ctx = await loadCtx(c.env, true, c.get("user"));
   const tag = c.req.param("tag");
-  const out = await saveReadingBlock(ctx.db, c.get("user").email, tag, c.req.param("field"), await jsonBody(c));
-  return c.json({ ...out, html: readerHtml(ctx, out.html, ctx.book.byTag.get(tag)?.partId, false) }, 200, { "Cache-Control": "private, no-store" });
+  const field = c.req.param("field");
+  const body = await jsonBody(c);
+  const { hasEquations, ...out } = await saveReadingBlock(ctx.db, c.get("user").email, tag, field, body);
+  const current = hasEquations ? await loadCtx(c.env, true, c.get("user")) : ctx;
+  const owner = { ownerTag: tag, proofId: field === "proof" ? Number(body.proof_id) : undefined };
+  return c.json({ ...out, html: readerHtml(current, out.html, current.book.byTag.get(tag)?.partId, false, owner) }, 200, { "Cache-Control": "private, no-store" });
 });
 app.post("/api/edit/understanding", async (c) => {
   await saveUnderstanding(c.env.DB, await jsonBody(c));
@@ -433,6 +447,7 @@ app.notFound(async (c) => {
 });
 
 app.onError((err, c) => {
+  if (err instanceof EditLockConflict) return c.json({ error: err.message, owner: err.owner }, 409);
   if (err instanceof UserError) {
     return c.req.path.startsWith("/api/") ? c.json({ error: err.message }, err.status as 400) : c.text(err.message, err.status as 400);
   }

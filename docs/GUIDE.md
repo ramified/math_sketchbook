@@ -99,6 +99,24 @@ Back up the book to the ignored directory.
 node scripts/backup-d1.mjs --remote --db small-problems --env problems --out private/small-problems/backups
 ```
 
+### Generalized Steinberg varieties (public book, several editors)
+
+Run `npm run setup:steinberg` once to load the local placeholder, then use `npm run dev:steinberg`.
+For remote setup, run `npx wrangler d1 create steinberg-notes` and copy the returned ID into `database_id`
+under `[[env.steinberg.d1_databases]]` in `wrangler.toml`. Apply the migrations and deploy the Worker.
+
+```powershell
+npm run db:migrate:remote:steinberg
+npm run deploy:steinberg
+npx wrangler secret put EDITORS --env steinberg
+```
+
+Enter the JSON object mapping nicknames to passwords at the secret prompt. Keep the passwords in a password
+manager and enter the object directly at the prompt each time. Use a distinct password of at least 16 characters
+per editor. To change one password, run the secret command again and enter the complete object with that one
+value changed. That editor will need to log in again. Reading needs no login; adding `PRIVATE_READ = "true"` to
+`[env.steinberg.vars]` and redeploying would change that.
+
 ## 3. Writing content
 
 ### Books
@@ -183,8 +201,11 @@ block and every proof marked **Not yet understood** starts collapsed while draft
   Connecting arrows support `rounded corners` (4pt by default) and `to path={…}` with `--`, `|-`, `-|`, start/target anchors, shifts and `\tikztonodes` for labels.
   Other TikZ options, missing arrow endpoints and additional math in the same display show the source and an editor
   warning. `tikzpicture` and `xy` are shown as source. Simple `CD` diagrams also work.
-- **References in math:** Use `\ref` or `\hyperref` inside `\text{...}`, `\textrm`, `\textit`, `\textbf`, or `\mbox`.
-- **Not supported yet:** `\label` / `\eqref` for equations (`\label` is silently ignored). Unsupported commands are shown in red, with a warning in the editor.
+- **Equation references.** Put `\label{eq:key}` on a displayed equation or an alignment row. Use `\eqref{eq:key}`
+  to link to its chapter-based number. An explicit `\tag{X}` supplies the displayed text and leaves the automatic
+  sequence unchanged. Use each label once across the deployment. Numbering starts in chapter introductions.
+- **References in math.** Use `\ref`, `\hyperref`, or `\eqref` inside `\text{...}`, `\textrm`, `\textit`, `\textbf`, or `\mbox`.
+  Unsupported commands appear in red with an editor warning.
 
 ### Plans for later (the data model is already prepared)
 

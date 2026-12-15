@@ -35,7 +35,7 @@ export async function resultBlock(
   for (const p of proofs) {
     i++;
     const label = proofs.length > 1 ? `Proof ${i}` : "Proof";
-    const body = await proofHtml(ctx, p, e.partId);
+    const body = await proofHtml(ctx, p, e.partId, r.tag);
     const draftProof = fold && p.understanding === "unclear";
     const head = html`<span class="proof-label">${label}${draftProof ? " (draft)" : ""}.</span>`;
     const content = html`<div class="proof-body">${editBlock ? editBlock(body, p) : raw(body)}<span class="qed" aria-label="end of proof">∎</span></div>`;

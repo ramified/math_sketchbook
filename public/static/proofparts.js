@@ -256,7 +256,33 @@
     document.querySelectorAll(".proof-body").forEach(enhanceProof);
     statements.forEach(wireLabels);
   };
-  document.addEventListener("DOMContentLoaded", scan);
+
+  function openEquationHash() {
+    const hash = location.hash;
+    if (!/^#eq-[A-Za-z0-9][A-Za-z0-9:._-]{0,63}$/.test(hash)) return;
+    // Redirects to the private login page inherit the fragment, but the form submission needs it in next.
+    const next = document.querySelector('.login-form input[name="next"]');
+    if (next && !next.value.includes("#")) next.value += hash;
+    const id = hash.slice(1);
+    const target = document.querySelector('[id="' + id + '"]:not(.knowl-box *)');
+    if (!target) return;
+    for (let parent = target.parentElement; parent; parent = parent.parentElement) {
+      if (parent.matches("details")) parent.open = true;
+      if (parent.hidden && parent.matches(".item-body")) {
+        pickerFor(statementPickers, parent.closest(".statement"))?.show(null);
+      }
+      if (parent.hidden && parent.matches(".proof-part")) {
+        pickerFor(proofPickers, parent.closest(".proof-body"))?.show(null);
+      }
+    }
+    requestAnimationFrame(() => target.scrollIntoView({ block: "nearest", inline: "nearest" }));
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    scan();
+    openEquationHash();
+  });
+  window.addEventListener("hashchange", openEquationHash);
   let queued = false;
   new MutationObserver(() => {
     if (queued) return;

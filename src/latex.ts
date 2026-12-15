@@ -4,9 +4,10 @@
 // (dependency graph) and rewriting readable aliases to tags. Math is rendered with KaTeX on the server.
 //
 // \ref{TAG} is NOT turned into a final link here: it becomes a placeholder REF_OPEN + TAG + REF_CLOSE, which is
-// replaced by "Lemma 1.2.3" when the page is served (see numbering.ts). That way cached HTML never contains
+// replaced by "Lemma 1.2.3" when the page is served (see book.ts). That way cached HTML never contains
 // numbers that could go stale when results are moved.
 // \hyperref[TAG]{text} links its own text instead: REF_OPEN + TAG + REF_SEP + rendered text + REF_CLOSE.
+// Equation numbers and \eqref links are filled at serve time for the same reason.
 
 import { getParser } from "@unified-latex/unified-latex-util-parse";
 import katex from "katex";
@@ -15,6 +16,11 @@ import { renderTikzcd } from "./tikzcd.ts";
 export const REF_OPEN = "";
 export const REF_CLOSE = "";
 export const REF_SEP = "";
+export const EQ_OPEN = "";
+export const EQ_MATHML_OPEN = "";
+export const EQREF_OPEN = "";
+export const EQREF_MATHML_OPEN = "";
+export const EQ_CLOSE = "";
 const PUA_RE =/[-]/g;
 const REF_TARGET_RE = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,63}$/;
 
@@ -27,6 +33,13 @@ export interface RenderOutput {
   html: string;
   refs: string[]; // distinct \ref targets, in order of appearance
   warnings: Warning[];
+  equationLabels: EquationLabel[];
+  equationRefs: string[];
+}
+
+export interface EquationLabel {
+  label: string;
+  tag?: string;
 }
 
 export type Macros = Record<string, string | object>;
@@ -52,7 +65,7 @@ interface Node {
 
 const MATH_ENVS = new Set([
   "equation", "equation*", "align", "align*", "gather", "gather*", "multline", "multline*",
-  "alignat", "alignat*", "flalign", "flalign*", "CD", "eqnarray", "eqnarray*", "displaymath", "math",
+  "alignat", "alignat*", "flalign", "flalign*", "CD", "eqnarray", "eqnarray*", "displaymath", "displaymath*", "math",
 ]);
 // KaTeX parses the math itself. Disable unified-latex's math reparse for these constructs:
 // it can rebase descendant positions to the start of the argument or environment.
@@ -70,6 +83,8 @@ const parser = getParser({
     ensuremath: { signature: "m" },
     systeme: { signature: "s o o m" },
     hbox: { signature: "m" },
+    tag: { signature: "s m" },
+    texorpdfstring: { signature: "m m" },
   },
 });
 const DIAGRAM_ENVS = new Set(["tikzpicture", "xy"]);
@@ -80,7 +95,7 @@ const SIMPLE_TEXT_MACROS: Record<string, string> = {
   LaTeX: "LaTeX", TeX: "TeX", "%": "%", "&": "&", "#": "#", $: "$", _: "_", "{": "{", "}": "}",
   ",": " ", " ": " ", quad: " ", qquad: "  ", textendash: "–", textemdash: "—",
   "@": "", "/": "", noindent: "", indent: "", label: "", smallskip: "", medskip: "", bigskip: "",
-  hfill: "", centering: "", ss: "ß", ae: "æ", oe: "œ", o: "ø", aa: "å",
+  hfill: "", centering: "", ss: "ß", ae: "æ", oe: "œ", o: "ø", aa: "å", qed: "",
 };
 const ACCENTS: Record<string, string> = {
   "'": "́", "`": "̀", "^": "̂", '"': "̈", "~": "̃", "=": "̄",
@@ -137,6 +152,11 @@ function optArg(n: Node): Node[] | undefined {
   const a = (n.args ?? []).find((a) => a.openMark === "[");
   return a?.content;
 }
+function accented(name: string, nodes: Node[] | undefined): string {
+  const base = nodes?.length === 1 && nodes[0].type === "macro" && nodes[0].content === "i"
+    ? "i" : plainText(nodes);
+  return escapeHtml((base + ACCENTS[name]).normalize("NFC"));
+}
 function refTargets(n: Node): string[] {
   return plainText(mainArg(n)).split(",").map(t => t.trim()).filter(Boolean);
 }
@@ -166,6 +186,61 @@ function envName(n: Node): string {
   if (typeof n.env === "string") return n.env;
   if (n.env && typeof n.env === "object") return String((n.env as Node).content ?? "");
   return "";
+}
+
+const ROW_ENVS = new Set(["align", "gather", "alignat", "flalign", "eqnarray", "multline"]);
+const LABELLED_ENV: Record<string, string> = {
+  equation: "equation*", align: "align*", gather: "gather*", alignat: "alignat*",
+  flalign: "align*", eqnarray: "align*", multline: "gather*",
+};
+
+function displayEquationRows(n: Node): { labels: Node[]; tag?: Node }[] {
+  const env = envName(n).replace(/\*$/, "");
+  if (n.type !== "displaymath" && (!MATH_ENVS.has(env) || env === "math")) return [];
+  const rows: { labels: Node[]; tag?: Node }[] = [{ labels: [] }];
+  const collect = (child: Node, row: typeof rows[number]) => {
+    if (child.type === "macro" && child.position && mainArg(child)) {
+      if (child.content === "label") row.labels.push(child);
+      if (child.content === "tag") row.tag = child;
+    } else if (["group", "environment", "mathenv"].includes(child.type) && Array.isArray(child.content)) {
+      // An aligned or split group shares the number of its enclosing displayed row.
+      child.content.forEach((node) => collect(node, row));
+    }
+  };
+  for (const child of n.content as Node[] ?? []) {
+    if (child.type === "macro" && (child.content === "\\" || child.content === "cr") && ROW_ENVS.has(env)) {
+      rows.push({ labels: [] });
+    } else {
+      collect(child, rows.at(-1)!);
+    }
+  }
+  return rows;
+}
+
+function equationTagText(nodes: Node[] = []): string {
+  return nodes.map((node) => {
+    if (node.type === "macro" && MATH_TEXT_MACROS.has(String(node.content))) return equationTagText(mainArg(node));
+    if (node.type === "group") return equationTagText(node.content as Node[]);
+    return plainText([node]);
+  }).join("");
+}
+
+function equationLabel(row: ReturnType<typeof displayEquationRows>[number], src: string): EquationLabel | undefined {
+  const label = row.labels
+    // Keep this spelling in sync with the D1 source filter in loadBook.
+    .filter((node) => src.startsWith("\\label{", node.position!.start.offset))
+    .map((node) => plainText(mainArg(node)).trim()).find((label) => REF_TARGET_RE.test(label));
+  if (label === undefined) return;
+  return { label, tag: row.tag && equationTagText(mainArg(row.tag)) };
+}
+
+/** Find the same labelled rows the renderer marks, without asking KaTeX to render the source. */
+export function extractEquationLabels(src: string): EquationLabel[] {
+  src = stripDraftNotes(src.replace(PUA_RE, ""));
+  const { ast } = parseSafe(src);
+  const renderer = new Renderer(src, {}, false, true);
+  renderer.segs(ast?.content as Node[] | undefined);
+  return renderer.equationLabels;
 }
 
 function isTikzcdStart(n: Node | undefined, next: Node | undefined): boolean {
@@ -246,13 +321,18 @@ type Seg = { kind: "inline" | "block" | "par"; html: string };
 class Renderer {
   refs: string[] = [];
   warnings: Warning[] = [];
+  equationLabels: EquationLabel[] = [];
+  equationRefs: string[] = [];
+  private seenEquationLabels = new Set<string>();
   private src: string;
   private macros: Macros;
   private editorPreview: boolean;
-  constructor(src: string, macros: Macros, editorPreview = false) {
+  private collectLabels: boolean;
+  constructor(src: string, macros: Macros, editorPreview = false, collectLabels = false) {
     this.src = src;
     this.macros = macros;
     this.editorPreview = editorPreview;
+    this.collectLabels = collectLabels;
   }
 
   warn(n: Node | undefined, message: string) {
@@ -264,19 +344,91 @@ class Renderer {
   }
 
   math(tex: string, display: boolean, n: Node, start = n.position?.start.offset ?? 0, holdTail = false): string {
-    let prepared = tex;
-    const slots: { html: string; tagText: string }[] = [];
+    const rows = display && tex.includes("\\label") ? displayEquationRows(n) : [];
+    if (this.collectLabels) {
+      for (const row of rows) {
+        const label = equationLabel(row, this.src);
+        if (label) this.equationLabels.push(label);
+      }
+      return "";
+    }
+    const edits: { start: number; end: number; value: string }[] = [];
+    const slots: { html: string; mathml: string }[] = [];
+    const arrayTags: (string | undefined)[] = [];
     let markerPrefix = "";
-    if (MATH_REF_RE.test(tex)) {
-      const links: Node[] = [];
+    const marker = (html: string, mathml: string) => {
+      if (!markerPrefix) {
+        // Keep markers distinct from literal input and text produced by TeX macros.
+        markerPrefix = "Z" + crypto.randomUUID().replaceAll("-", "") + "Z";
+        while (tex.includes(markerPrefix)) markerPrefix += "Z";
+      }
+      const token = markerPrefix + slots.length + "Z";
+      slots.push({ html, mathml });
+      return token;
+    };
+    const replaceMacro = (node: Node, value: string) => {
+      edits.push({ start: node.position!.start.offset - start, end: macroEnd(node, this.src) - start, value });
+    };
+
+    if (rows.length) {
+      let labelled = false;
+      for (const row of rows) {
+        const equation = equationLabel(row, this.src);
+        for (const node of row.labels) {
+          const label = plainText(mainArg(node)).trim();
+          if (!this.src.startsWith("\\label{", node.position!.start.offset)) {
+            this.warn(node, "Write equation labels as \\label{key}.");
+          } else if (!REF_TARGET_RE.test(label)) this.warn(node, `Invalid equation label "${label}".`);
+          else if (this.seenEquationLabels.has(label)) this.warn(node, `Duplicate equation label "${label}".`);
+          else this.seenEquationLabels.add(label);
+        }
+        if (row.labels.length > 1) this.warn(row.labels[1], "Only one equation label is allowed per row.");
+        let tag = "";
+        if (equation) {
+          labelled = true;
+          this.equationLabels.push(equation);
+          const { label } = equation;
+          const mathml = EQ_MATHML_OPEN + label + EQ_CLOSE;
+          const token = marker(EQ_OPEN + label + EQ_CLOSE, mathml);
+          arrayTags.push(mathml);
+          tag = `\\tag*{\\text{${token}}}`;
+          if (row.tag) replaceMacro(row.tag, "");
+        } else if (row.tag) arrayTags.push(undefined);
+        row.labels.forEach((node, i) => replaceMacro(node, i === 0 ? tag : ""));
+      }
+      const env = envName(n);
+      const starred = LABELLED_ENV[env.replace(/\*$/, "")];
+      if (labelled && starred && starred !== env) {
+        const open = /^\\begin\s*\{\s*[^}]+\}/.exec(tex);
+        const close = /\\end\s*\{\s*[^}]+\}$/.exec(tex);
+        if (open && close) {
+          edits.push({ start: 0, end: open[0].length, value: `\\begin{${starred}}` },
+            { start: close.index, end: tex.length, value: `\\end{${starred}}` });
+        }
+      }
+    }
+
+    if (MATH_REF_RE.test(tex) || tex.includes("\\label")) {
       let outsideText = false;
       const visit = (nodes: Node[], textMode: boolean) => {
         for (const child of nodes) {
           const name = child.type === "macro" ? String(child.content) : "";
+          if (name === "label" && textMode && child.position && mainArg(child)) {
+            replaceMacro(child, "");
+            continue;
+          }
           if (REF_MACROS.has(name) || name === "hyperref" || name === "eqref") {
             if (!textMode) outsideText = true;
-            else if (name === "eqref") this.warn(child, "\\eqref (equation labels) is not supported yet.");
-            else if (child.position) links.push(child);
+            else if (child.position) {
+              const from = child.position.start.offset - start;
+              if (edits.some((edit) => from >= edit.start && from < edit.end)) continue;
+              const html = this.macro(child)[0].html;
+              const target = name === "hyperref" ? hyperrefTarget(child)
+                : name === "eqref" ? plainText(mainArg(child)).trim() : refTargets(child).join(", ");
+              const mathml = name === "eqref" && REF_TARGET_RE.test(target)
+                ? EQREF_MATHML_OPEN + target + EQ_CLOSE : escapeHtml(target);
+              replaceMacro(child, "{" + marker(html, mathml) + "}");
+            }
             continue;
           }
           const nestedMath = child.type === "inlinemath" || child.type === "displaymath" ||
@@ -288,26 +440,14 @@ class Renderer {
       };
       visit((n.content as Node[] | undefined) ?? [], false);
       if (outsideText) this.warn(n, "\\ref inside math works only inside \\text{...}.");
-
-      if (links.length) {
-        // A per-render nonce keeps markers distinct from literal text and text produced by TeX macros.
-        // Use only ASCII letters and digits so KaTeX keeps each marker together in both outputs.
-        markerPrefix = "Z" + crypto.randomUUID().replaceAll("-", "") + "Z";
-        while (tex.includes(markerPrefix)) markerPrefix += "Z";
-        const parts: string[] = [];
-        let cursor = 0;
-        for (const link of links) {
-          const marker = "{" + markerPrefix + slots.length + "Z}";
-          parts.push(tex.slice(cursor, link.position!.start.offset - start), marker);
-          cursor = macroEnd(link, this.src) - start;
-          slots.push({
-            html: this.macro(link)[0].html,
-            tagText: escapeHtml(link.content === "hyperref" ? hyperrefTarget(link) : refTargets(link).join(", ")),
-          });
-        }
-        prepared = parts.join("") + tex.slice(cursor);
-      }
     }
+    const parts: string[] = [];
+    let cursor = 0;
+    for (const edit of edits.sort((a, b) => a.start - b.start)) {
+      parts.push(tex.slice(cursor, edit.start), edit.value);
+      cursor = edit.end;
+    }
+    const prepared = parts.join("") + tex.slice(cursor);
 
     try {
       const rendered = katex.renderToString(prepared, {
@@ -318,11 +458,17 @@ class Renderer {
         macros: { "\\mbox": "\\hbox", ...this.macros },
       });
       const html = holdTail ? holdLastBase(rendered) : rendered;
-      if (!slots.length) return html;
+      if (!edits.length) return html;
       const markers = new RegExp(markerPrefix + "(\\d+)Z", "g");
       const htmlStart = html.indexOf('<span class="katex-html"');
+      let tagIndex = 0;
       const mathml = html.slice(0, htmlStart)
-        .replace(markers, (match, index: string) => slots[Number(index)]?.tagText ?? match)
+        // KaTeX puts empty number cells in the MathML for align, gather and alignat, even for manual tags.
+        .replace(/(<mtd class\s*=\s*"mml-eqn-num">)<\/mtd>/g, (match, open: string) => {
+          const number = arrayTags[tagIndex++];
+          return number ? `${open}<mtext>${number}</mtext></mtd>` : match;
+        })
+        .replace(markers, (match, index: string) => slots[Number(index)]?.mathml ?? match)
         .replace(/(<annotation encoding="application\/x-tex">)[^<]*/, (_, open: string) => open + escapeHtml(tex));
       return mathml + html.slice(htmlStart)
         .replace(markers, (match, index: string) => slots[Number(index)]?.html ?? match);
@@ -348,6 +494,7 @@ class Renderer {
   }
 
   diagram(n: Node, display: TikzcdDisplay, trailing: string): Seg {
+    if (this.collectLabels) return { kind: "block", html: "" };
     if ("problem" in display) {
       return this.diagramSource(n, this.slice(n) + trailing, `${display.problem}: ${this.slice(n)}`);
     }
@@ -357,6 +504,7 @@ class Renderer {
       const { ast } = parseSafe(tex);
       const cell = new Renderer(tex, this.macros, this.editorPreview);
       cell.refs = this.refs;
+      cell.equationRefs = this.equationRefs;
       cell.warnings = this.warnings;
       return cell.math(tex, false, { ...display.diagram, content: ast?.content }, 0);
     });
@@ -411,6 +559,28 @@ class Renderer {
         continue;
       }
       switch (n.type) {
+        case "macro": {
+          const name = String(n.content);
+          if (Object.hasOwn(ACCENTS, name) && !n.args?.length) {
+            const j = nodes[i + 1]?.type === "whitespace" ? i + 2 : i + 1;
+            const following = nodes[j];
+            if (following?.type === "group" || following?.type === "string" ||
+                (following?.type === "macro" && following.content === "i")) {
+              const word = following.type === "string" ? String(following.content) : "";
+              const first = [...word][0];
+              const base = following.type === "group" ? following.content as Node[]
+                : first ? [{ type: "string", content: first }] : [following];
+              flush();
+              out.push({ kind: "inline", html: accented(name, base) });
+              text = first ? word.slice(first.length) : "";
+              i = j;
+              break;
+            }
+          }
+          flush();
+          out.push(...this.macro(n));
+          break;
+        }
         case "string":
           text += n.content as string;
           break;
@@ -497,9 +667,15 @@ class Renderer {
       return [{ kind: "inline", html: REF_OPEN + t + REF_SEP + text + REF_CLOSE }];
     }
     if (name === "eqref") {
-      this.warn(n, "\\eqref (equation labels) is not supported yet.");
-      return [{ kind: "inline", html: "(?)" }];
+      const label = plainText(mainArg(n)).trim();
+      if (!REF_TARGET_RE.test(label)) {
+        this.warn(n, `Invalid equation reference "${label}".`);
+        return [{ kind: "inline", html: `<span class="ref-broken">??${escapeHtml(label)}</span>` }];
+      }
+      if (!this.equationRefs.includes(label)) this.equationRefs.push(label);
+      return [{ kind: "inline", html: EQREF_OPEN + label + EQ_CLOSE }];
     }
+    if (name === "texorpdfstring") return this.segs(n.args?.[0]?.content);
     if (CITE_MACROS.has(name)) {
       const keys = plainText(mainArg(n)).split(",").map((k) => k.trim()).filter(Boolean);
       const note = optArg(n);
@@ -513,8 +689,7 @@ class Renderer {
       return [{ kind: "inline", html: a + this.inline(mainArg(n)) + b }];
     }
     if (Object.hasOwn(ACCENTS, name) && n.args?.length) {
-      const base = plainText(mainArg(n));
-      return [{ kind: "inline", html: escapeHtml((base + ACCENTS[name]).normalize("NFC")) }];
+      return [{ kind: "inline", html: accented(name, mainArg(n)) }];
     }
     if (Object.hasOwn(SIMPLE_TEXT_MACROS, name)) return [{ kind: "inline", html: escapeHtml(SIMPLE_TEXT_MACROS[name]) }];
     if (name === "\\" || name === "newline" || name === "linebreak") return [{ kind: "inline", html: "<br>" }];
@@ -563,9 +738,9 @@ class Renderer {
 
   mathEnvironment(n: Node, env: string): Seg {
     const s = this.slice(n);
-    const unwrap = env === "displaymath" || env === "math";
-    const prefix = unwrap ? /^\\begin\{\w+\}/.exec(s)?.[0].length ?? 0 : 0;
-    const tex = unwrap ? s.slice(prefix).replace(/\\end\{\w+\}$/, "") : s;
+    const unwrap = env === "displaymath" || env === "displaymath*" || env === "math";
+    const prefix = unwrap ? /^\\begin\s*\{\s*\w+\*?\s*\}/.exec(s)?.[0].length ?? 0 : 0;
+    const tex = unwrap ? s.slice(prefix).replace(/\\end\s*\{\s*\w+\*?\s*\}$/, "") : s;
     const start = (n.position?.start.offset ?? 0) + prefix;
     const display = env !== "math";
     return { kind: "block", html: `<div class="math-display">${this.math(tex, display, n, start)}</div>` };
@@ -698,18 +873,20 @@ export function renderTex(src: string, macros: Macros, { editorPreview = false }
   // The private-use characters are reserved for \ref placeholders; they must never come from the source.
   src = src.replace(PUA_RE, "");
   if (!editorPreview) src = stripDraftNotes(src);
-  if (!src.trim()) return { html: "", refs: [], warnings: [] };
+  if (!src.trim()) return { html: "", refs: [], warnings: [], equationLabels: [], equationRefs: [] };
   const { ast, error } = parseSafe(src);
   if (!ast) {
     return {
       html: `<pre class="tex-error">${escapeHtml(src)}</pre>`,
       refs: [],
       warnings: [{ message: `Could not parse LaTeX: ${error}` }],
+      equationLabels: [],
+      equationRefs: [],
     };
   }
   const r = new Renderer(src, macros, editorPreview);
   const html = assemble(r.segs(ast.content as Node[]), true);
-  return { html, refs: r.refs, warnings: r.warnings };
+  return { html, refs: r.refs, warnings: r.warnings, equationLabels: r.equationLabels, equationRefs: r.equationRefs };
 }
 
 /** Render a short inline snippet such as a title (no paragraphs). */
@@ -776,7 +953,7 @@ export function buildMacros(macroSrc: string): { macros: Macros; error?: string 
   const macros: Macros = {};
   // Normalise everything to \gdef, which (unlike \newcommand/\renewcommand in KaTeX) may redefine built-ins
   // such as \Re.
-  const prepared = macroSrc
+  const prepared = macroSrc.replace(PUA_RE, "")
     .replace(/\\DeclareMathOperator(\*?)\s*\{?(\\[A-Za-z]+)\}?\s*\{([^{}]*)\}/g,
       (_m, star: string, name: string, body: string) => `\\gdef${name}{\\operatorname${star}{${body}}}`)
     .replace(/\\(?:re|provide)?newcommand\*?\s*\{?(\\[A-Za-z]+)\}?\s*(?:\[(\d)\])?\s*\{/g, (_m, name: string, n?: string) => {

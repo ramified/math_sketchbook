@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-const PRIVATE_TABLES = new Set(["users", "ai_remarks", "ai_remark_messages"]);
+const PRIVATE_TABLES = new Set(["users", "ai_remarks", "ai_remark_messages", "edit_locks", "edit_lock_guard"]);
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const TABLE_QUERY = "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name";
 

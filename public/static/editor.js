@@ -4,17 +4,146 @@
   let dirty = false;
   let remarksPanel;
 
-  async function postJSON(url, data) {
-    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+  async function postJSON(url, data, options) {
+    const r = await fetch(url, { ...options, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
     let body = {};
     try {
       body = await r.json();
     } catch {
       /* ignore */
     }
-    if (!r.ok) throw new Error(body.error || "HTTP " + r.status);
+    if (!r.ok) throw Object.assign(new Error(body.error || "HTTP " + r.status), { status: r.status, owner: body.owner });
     return body;
   }
+
+  const activeEditLocks = new Set();
+  const lockIdleMs = 10 * 60_000;
+
+  function wireEditLock(form, { target, revision, draft }) {
+    const notice = form.querySelector(".edit-lock-notice");
+    const message = notice.querySelector('[role="status"]');
+    const copyBox = notice.querySelector("textarea");
+    const reload = notice.querySelector("button");
+    const submit = form.querySelector('[type="submit"]');
+    let token, pending, timer;
+    let owner = null;
+    let stale = false;
+    let saving = false;
+    let lastInput = Date.now();
+
+    function render() {
+      submit.disabled = saving || stale || owner !== null;
+      const text = stale ? "这一条刚被修改过，请重新加载后再编辑。 (This item has just been changed. Reload it before editing.)"
+        : owner === null ? "" : owner + " 正在编辑这一条，请稍后。 (" + owner + " is editing this item. Please wait.)";
+      notice.hidden = !text;
+      if (message.textContent !== text) message.textContent = text;
+      reload.hidden = !stale;
+      const unsaved = stale ? draft() : null;
+      copyBox.parentElement.hidden = unsaved == null;
+      if (unsaved != null && copyBox.value !== unsaved) copyBox.value = unsaved;
+    }
+
+    function schedule() {
+      clearTimeout(timer);
+      const remaining = lockIdleMs - (Date.now() - lastInput);
+      if (!token || stale || remaining <= 0) return;
+      timer = setTimeout(renew, Math.min(remaining, owner === null ? 30_000 : 15_000));
+    }
+
+    function release(previousToken) {
+      return postJSON("/api/edit/lock", { target, token: previousToken, release: true }, { keepalive: true }).catch(() => {});
+    }
+
+    async function renew() {
+      if (!token || stale || pending?.token === token || Date.now() - lastInput >= lockIdleMs) return;
+      if (saving) return schedule();
+      const request = { token };
+      const pageRevision = revision();
+      pending = request;
+      try {
+        const out = await postJSON("/api/edit/lock", { target, token: request.token }, { signal: AbortSignal.timeout(10_000) });
+        if (token !== request.token) {
+          if (out.ok) release(request.token);
+          return;
+        }
+        if (pending !== request || saving) return;
+        owner = out.ok ? null : out.owner;
+        if (out.ok && pageRevision === revision() && pageRevision !== out.revision) stale = true;
+      } catch {
+        // The save endpoint still checks the lock if this request failed.
+        if (token === request.token && pending === request && !saving) owner = null;
+      } finally {
+        if (pending === request) {
+          pending = null;
+          if (token === request.token) {
+            render();
+            if (stale) suspend();
+            else schedule();
+          }
+        }
+      }
+    }
+
+    function resume() {
+      if (token || stale) return;
+      token = crypto.randomUUID();
+      lastInput = Date.now();
+      renew();
+    }
+
+    function suspend() {
+      clearTimeout(timer);
+      if (token) release(token);
+      token = null;
+    }
+
+    function onInput(event) {
+      if (event.target.closest(".remark-form, .edit-lock-notice")) return;
+      const wasIdle = Date.now() - lastInput >= lockIdleMs;
+      lastInput = Date.now();
+      if (stale) render();
+      else if (wasIdle) renew();
+    }
+
+    reload.addEventListener("click", () => location.reload());
+    form.addEventListener("input", onInput);
+    form.addEventListener("edit-structure-change", onInput);
+    const pageLock = { target, suspend, resume, renew };
+    activeEditLocks.add(pageLock);
+    resume();
+    return {
+      beginSave() {
+        if (submit.disabled) return false;
+        saving = true;
+        return true;
+      },
+      finishSave(error) {
+        saving = false;
+        if (error.status === 409 && typeof error.owner === "string") {
+          pending = null;
+          owner = error.owner;
+          schedule();
+          render();
+          return true;
+        }
+        render();
+        if (error.status === 409) renew();
+        return false;
+      },
+      close() {
+        suspend();
+        activeEditLocks.delete(pageLock);
+        for (const other of activeEditLocks) {
+          if (other.target === target) other.renew();
+        }
+      },
+    };
+  }
+
+  window.addEventListener("pagehide", () => activeEditLocks.forEach((lock) => lock.suspend()));
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) activeEditLocks.forEach((lock) => lock.resume());
+  });
 
   function showWarnings(ul, warnings) {
     if (!ul) return;
@@ -99,7 +228,8 @@
   function renderMessage(message) {
     const item = cloneTemplate(".remark-message-template");
     item.dataset.author = message.author;
-    item.querySelector(".remark-author").textContent = message.author === "ai" ? "AI" : "Editor";
+    item.querySelector(".remark-author").textContent = message.author === "ai" ? "AI"
+      : message.created_by && message.created_by !== "admin" ? message.created_by : "Editor";
     const time = item.querySelector("time");
     time.dateTime = message.created_at.replace(" ", "T") + "Z";
     time.textContent = message.created_at + " UTC";
@@ -602,6 +732,8 @@
         const out = await postJSON("/api/edit/preview", {
           tex: textarea.value,
           tag: target?.target_tag ?? form?.dataset.previewTag,
+          field: target?.field ?? remarkField(textarea),
+          proof_id: target?.proof_id ?? proofId(textarea),
           part_id: part === undefined ? undefined : part === "" ? null : Number(part),
         });
         if (mine !== seq) return;
@@ -628,8 +760,8 @@
     run();
   }
 
-  function wireReadingBlock(block) {
-    const { tex, revision, target_tag, field, proof_id, label } = JSON.parse(block.querySelector('script[type="application/json"]').textContent);
+  function wireReadingBlock(block, revisions) {
+    const { tex, revision, target_tag, field, proof_id, label, lockTarget } = JSON.parse(block.querySelector('script[type="application/json"]').textContent);
     const target = { target_tag, field, proof_id };
     let stored = { tex, revision };
     const view = block.querySelector(".reading-view");
@@ -655,7 +787,12 @@
       trackDraft(input);
       view.hidden = true;
       view.after(form);
+      const lock = wireEditLock(form, {
+        target: lockTarget, revision: () => revisions[lockTarget],
+        draft: () => input.value === stored.tex ? null : input.value,
+      });
       const dismiss = () => {
+        lock.close();
         editableDrafts.delete(input);
         form.remove();
         view.hidden = false;
@@ -669,7 +806,8 @@
       if (!coarsePointer) input.focus();
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
-        const enabled = form.querySelectorAll("button, textarea");
+        if (!lock.beginSave()) return;
+        const enabled = [...form.querySelectorAll("button, textarea")].filter((control) => !control.disabled);
         enabled.forEach((control) => (control.disabled = true));
         status.classList.remove("error");
         status.textContent = "Saving…";
@@ -677,6 +815,12 @@
           const out = await postJSON("/api/edit/block/" + target_tag + "/" + field, {
             tex: input.value, revision: stored.revision, proof_id,
           });
+          // Update only the field this page saved. A concurrent change to another
+          // field must still make an older block stale.
+          const known = JSON.parse(revisions[lockTarget]);
+          if (field === "proof") known[2].find(([id]) => id === proof_id)[1] = out.revision;
+          else known[0] = out.revision;
+          revisions[lockTarget] = JSON.stringify(known);
           stored = { tex: out.tex, revision: out.revision };
           rendered.innerHTML = out.html || '<p class="muted">(empty)</p>';
           clearOffer();
@@ -685,9 +829,10 @@
           resultStatus.textContent = "Saved.";
           showWarnings(warnings, out.warnings);
         } catch (e) {
-          status.textContent = e.message;
-          status.classList.add("error");
           enabled.forEach((control) => (control.disabled = false));
+          const lockShown = lock.finishSave(e);
+          status.textContent = lockShown ? "" : e.message;
+          status.classList.toggle("error", !lockShown);
           input.focus({ preventScroll: true });
         }
       });
@@ -722,8 +867,10 @@
     fs.querySelectorAll("textarea[data-preview]").forEach((textarea) => wirePreview(textarea));
     fs.querySelector("[data-remove]").addEventListener("click", () => {
       if (confirm("Remove this proof? (It stays in the history.)")) {
+        const form = fs.closest("form");
         fs.remove();
         dirty = true;
+        form.dispatchEvent(new Event("edit-structure-change"));
       }
     });
     fs.querySelectorAll("[data-move]").forEach((b) =>
@@ -734,6 +881,7 @@
         if (dir < 0) sib.before(fs);
         else sib.after(fs);
         dirty = true;
+        fs.closest("form").dispatchEvent(new Event("edit-structure-change"));
       }),
     );
   }
@@ -786,6 +934,7 @@
     const status = document.getElementById("save-status");
     const warnUl = document.getElementById("save-warnings");
     const saveBar = form.querySelector(".save-bar");
+    if (form.hasAttribute("data-restored")) dirty = true;
     const measureSaveBar = () => document.body.style.setProperty("--save-bar-height", saveBar.offsetHeight + "px");
     measureSaveBar();
     new ResizeObserver(measureSaveBar).observe(saveBar);
@@ -813,29 +962,33 @@
         wireProof(fs);
         fs.querySelector("textarea").focus();
         dirty = true;
+        form.dispatchEvent(new Event("edit-structure-change"));
       });
     }
     form.addEventListener("input", (e) => {
       if (!e.target.closest(".remark-form")) dirty = true;
     });
 
-    let saving = false;
-    const lock = (on) => {
-      // While a save is in flight, block edits so nothing typed meanwhile is lost by the reload.
-      form.querySelectorAll("input, textarea, select, button").forEach((el) => {
-        if (on) {
-          el.dataset.wasDisabled = el.disabled ? "1" : "";
-          el.disabled = true;
-        } else if (!el.dataset.wasDisabled) el.disabled = false;
-      });
-    };
+    const lock = wireEditLock(form, {
+      target: form.dataset.lockTarget, revision: () => form.dataset.lockRevision,
+      draft: () => {
+        if (!dirty) return null;
+        const { revision, proofs, ...fields } = collect(form);
+        const text = (values) => Object.entries(values).filter(([, value]) => value !== undefined)
+          .map(([name, value]) => name + "\n" + (value ?? "")).join("\n\n");
+        return [text(fields), ...(proofs || []).map(({ id, revision, ...proof }, i) => "Proof " + (i + 1) + "\n" + text(proof))]
+          .join("\n\n");
+      },
+    });
     const save = async () => {
-      if (saving) return;
-      saving = true;
+      if (!lock.beginSave()) return;
       status.textContent = "Saving…";
       status.className = "";
       const payload = collect(form);
-      lock(true);
+      if (payload.proofs) payload.lock_revision = form.dataset.lockRevision;
+      // While a save is in flight, block edits so a reload cannot discard new text.
+      const enabled = [...form.querySelectorAll("input, textarea, select, button")].filter((control) => !control.disabled);
+      enabled.forEach((control) => (control.disabled = true));
       try {
         const out = await postJSON(form.dataset.saveUrl, payload);
         dirty = false;
@@ -846,10 +999,10 @@
         }
         location.href = location.pathname; // reload with fresh revision numbers (drops ?restore=)
       } catch (e) {
-        status.textContent = "Not saved: " + e.message;
-        status.className = "error";
-        lock(false);
-        saving = false;
+        enabled.forEach((control) => (control.disabled = false));
+        const lockShown = lock.finishSave(e);
+        status.textContent = lockShown ? "" : "Not saved: " + e.message;
+        status.className = lockShown ? "" : "error";
       }
     };
     form.addEventListener("submit", (e) => {
@@ -965,22 +1118,37 @@
   function wireSettings() {
     document.querySelectorAll("form.setting-form").forEach((form) => {
       const status = form.querySelector(".save-status");
-      form.addEventListener("input", () => (dirty = true));
+      const input = form.querySelector('[name="value"]');
+      const value = () => input.type === "checkbox" ? (input.checked ? "1" : "0") : input.value;
+      const original = value();
+      form.addEventListener("input", () => {
+        if (value() === original) editableDrafts.delete(input);
+        else editableDrafts.add(input);
+      });
+      const lock = wireEditLock(form, {
+        target: form.dataset.lockTarget, revision: () => form.dataset.lockRevision,
+        draft: () => value() === original ? null : value(),
+      });
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
+        if (!lock.beginSave()) return;
+        const submit = form.querySelector('[type="submit"]');
+        submit.disabled = input.disabled = true;
+        status.classList.remove("error");
         status.textContent = "Saving…";
         try {
-          const input = form.querySelector('[name="value"]');
           await postJSON(form.dataset.saveUrl, {
             key: form.dataset.key,
-            value: input.type === "checkbox" ? (input.checked ? "1" : "0") : input.value,
+            value: value(),
             revision: Number(form.querySelector('[name="revision"]').value),
           });
-          dirty = false;
+          editableDrafts.delete(input);
           location.reload();
         } catch (err) {
-          status.textContent = "Not saved: " + err.message;
-          status.className = "save-status error";
+          input.disabled = false;
+          const lockShown = lock.finishSave(err);
+          status.textContent = lockShown ? "" : "Not saved: " + err.message;
+          status.classList.toggle("error", !lockShown);
         }
       });
     });
@@ -1006,7 +1174,11 @@
     if (panel) remarksPanel = wireRemarks(panel);
     const overview = document.getElementById("remarks-overview");
     if (overview) wireRemarksOverview(overview);
-    document.querySelectorAll(".whole-section .reading-block").forEach(wireReadingBlock);
+    const readingRevisions = document.getElementById("reading-lock-revisions");
+    if (readingRevisions) {
+      const revisions = JSON.parse(readingRevisions.textContent);
+      document.querySelectorAll(".whole-section .reading-block").forEach((block) => wireReadingBlock(block, revisions));
+    }
     const form = document.getElementById("edit-form");
     if (form) wireEditForm(form);
     if (!nativeSourceSizing && (form || document.querySelector(".whole-section"))) {

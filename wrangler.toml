@@ -32,3 +32,18 @@ ENVIRONMENT = "production"
 EDITOR_NAME = "admin"
 PRIVATE_READ = "true"
 SESSION_NAME = "small_problems"
+
+[env.steinberg]
+name = "steinberg-notes"
+
+[[env.steinberg.d1_databases]]
+binding = "DB"
+database_name = "steinberg-notes"
+database_id = "c359bdfb-daf7-48e6-af7c-6977cd8f02c3"
+migrations_dir = "migrations"
+
+[env.steinberg.vars]
+ENVIRONMENT = "production"
+EDITOR_NAME = "admin"
+SESSION_NAME = "steinberg"
+# Public to read (the authors agreed, 2026-12-15): no PRIVATE_READ here.

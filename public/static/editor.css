@@ -116,6 +116,11 @@ fieldset.proof-edit.restored { border-color: var(--accent); border-width: 2px; }
 #save-status.error, .save-status.error { color: var(--error); }
 #save-status.ok { color: var(--ok); }
 .notice { background: var(--accent-soft); padding: 0.6rem 0.8rem; border-radius: 4px; }
+.edit-lock-notice { flex-basis: 100%; }
+.reading-form .edit-lock-notice { margin-bottom: 0.6rem; }
+.edit-lock-notice label { margin-top: 0.5rem; }
+.edit-lock-notice textarea { display: block; width: 100%; box-sizing: border-box; }
+.edit-lock-reload { margin-top: 0.5rem; }
 .warning { color: var(--error); }
 
 .edit-toc .edit-link { font-size: 0.8rem; margin-left: 0.4rem; }

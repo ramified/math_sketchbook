@@ -1,5 +1,5 @@
 aliases	102
-d1_migrations	9
+d1_migrations	11
 parts	0
 proofs	120
 refs	1016

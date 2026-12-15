@@ -26,7 +26,7 @@ CREATE TABLE sections (
   revision         INTEGER NOT NULL DEFAULT 1,
   created_at       TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at       TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_by       TEXT, appendix INTEGER NOT NULL DEFAULT 0 CHECK (appendix IN (0, 1)), part_id INTEGER REFERENCES parts (id),
+  updated_by       TEXT, appendix INTEGER NOT NULL DEFAULT 0 CHECK (appendix IN (0, 1)), part_id INTEGER REFERENCES parts (id), equation_labels TEXT, equation_labels_tex TEXT,
   CHECK ((kind = 'chapter' AND parent_id IS NULL) OR (kind = 'section' AND parent_id IS NOT NULL))
 );
 CREATE TABLE proofs (
@@ -48,7 +48,7 @@ CREATE TABLE proofs (
   updated_at        TEXT NOT NULL DEFAULT (datetime('now')),
   created_by        TEXT,
   updated_by        TEXT
-, understanding TEXT NOT NULL DEFAULT 'unclear' CHECK (understanding IN ('unclear', 'partial', 'clear')));
+, understanding TEXT NOT NULL DEFAULT 'unclear' CHECK (understanding IN ('unclear', 'partial', 'clear')), equation_labels TEXT, equation_labels_tex TEXT);
 CREATE TABLE refs (
   id               INTEGER PRIMARY KEY,
   source_result_id INTEGER NOT NULL REFERENCES results (id),
@@ -97,7 +97,7 @@ CREATE TABLE IF NOT EXISTS "results" (
   created_by                  TEXT,
   updated_by                  TEXT,
   listed                      INTEGER NOT NULL DEFAULT 1 CHECK (listed IN (0, 1))
-, understanding TEXT NOT NULL DEFAULT 'unclear' CHECK (understanding IN ('unclear', 'partial', 'clear')));
+, understanding TEXT NOT NULL DEFAULT 'unclear' CHECK (understanding IN ('unclear', 'partial', 'clear')), equation_labels TEXT, equation_labels_tex TEXT);
 CREATE TABLE ai_remarks (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   target_tag TEXT NOT NULL,
@@ -147,6 +147,13 @@ CREATE TABLE IF NOT EXISTS "revisions" (
   created_at    TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE (entity, entity_key, revision)
 );
+CREATE TABLE edit_locks (
+  target     TEXT PRIMARY KEY NOT NULL,
+  owner      TEXT NOT NULL,
+  token      TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE TABLE edit_lock_guard (owner TEXT NOT NULL);
 DELETE FROM sqlite_sequence;
 CREATE INDEX aliases_tag ON aliases (tag);
 CREATE INDEX sections_order ON sections (parent_id, position, id);
@@ -173,4 +180,8 @@ WHEN NEW.ai_reply <> ''
 BEGIN
   INSERT INTO ai_remark_messages (remark_id, author, body, created_at, created_by)
   VALUES (NEW.id, 'ai', NEW.ai_reply, NEW.updated_at, NEW.updated_by);
+END;
+CREATE TRIGGER reject_locked_edit BEFORE INSERT ON edit_lock_guard
+BEGIN
+  SELECT RAISE(ABORT, 'edit lock conflict: ' || json_quote(NEW.owner));
 END;

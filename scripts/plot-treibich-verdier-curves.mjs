@@ -15,8 +15,8 @@ const { startup, tex2svg } = await mathjax.init({
 const { adaptor } = startup;
 
 
-const width = 680;
-const height = 738;
+const width = 760;
+const height = 860;
 const tolerance = 1e-9;
 const spacing = 62;
 const amplitude = 18;
@@ -24,10 +24,10 @@ const delta = 26;
 const slope = Math.tan(55 * Math.PI / 180);
 const strand = (offset) => amplitude * Math.sin(Math.PI * offset / spacing);
 const left = 63;
-const right = 402;
+const right = 470;
 const top = 185;
-const middle = 475;
-const bottom = 680;
+const middle = 535;
+const bottom = 790;
 const indices = [1, 2, 3, 4];
 const position = (first, index) => first + (index - 1) * spacing;
 const strandStart = -0.55 * spacing;
@@ -177,23 +177,23 @@ export function buildFigure() {
     }
   }
 
-  label("X", leftCentre, top + 65, { size: 20 });
-  label("X'", rightCentre, top + 65, { size: 20 });
-  label(tex`\widetilde X`, rightCentre, middle + 65, { size: 20 });
+  label("X", leftCentre, top + 72, { size: 20 });
+  label("X'", rightCentre, top + 72, { size: 20 });
+  label(tex`\widetilde X`, rightCentre, middle + 72, { size: 20 });
   label("E", leftCentre, middle + 52, { size: 20 });
   label(tex`\mathbb P^1`, rightCentre, bottom + 36, { size: 20 });
-  label(tex`-K_X\sim 2C_0`, leftCentre, top + 91);
-  label(tex`-K_{X'}\sim 2C_0'+\sum_{i=1}^4 R_{s,i}-\sum_{i=1}^4 R_{r,i}`, rightCentre, top + 91);
-  label(tex`-K_{\widetilde X}\sim 2\widetilde C_0+\sum_{i=1}^4 \widetilde R_{s,i}`, rightCentre, middle + 93);
+  label(tex`-K_X\sim 2C_0`, leftCentre, top + 98);
+  label(tex`-K_{X'}\sim 2C_0'+\sum_{i=1}^4 R_{s,i}-\sum_{i=1}^4 R_{r,i}`, rightCentre, top + 98);
+  label(tex`-K_{\widetilde X}\sim 2\widetilde C_0+\sum_{i=1}^4 \widetilde R_{s,i}`, rightCentre, middle + 100);
 
-  arrow([356, top], [315, top]);
-  label(tex`\beta`, 335.5, top - 6, { vertical: "bottom" });
-  arrow([leftCentre, 313], [leftCentre, 441]);
-  label(tex`\rho`, leftCentre + 10, 377, { align: "left", vertical: "middle" });
-  arrow([rightCentre, 307], [rightCentre, 343]);
-  label("f", rightCentre + 10, 325, { align: "left", vertical: "middle" });
-  arrow([rightCentre, 605], [rightCentre, bottom - 14]);
-  arrow([leftCentre, 554], [right + strandStart - 6, bottom]);
+  arrow([right + strandStart - 16, top], [left + strandEnd + 42, top]);
+  label(tex`\beta`, (right + strandStart + left + strandEnd + 26) / 2, top - 6, { vertical: "bottom" });
+  arrow([leftCentre, top + 123], [leftCentre, middle - 42]);
+  label(tex`\rho`, leftCentre + 10, (top + middle + 74) / 2, { align: "left", vertical: "middle" });
+  arrow([rightCentre, top + 135], [rightCentre, middle - 138]);
+  label("f", rightCentre + 10, (top + middle - 10) / 2, { align: "left", vertical: "middle" });
+  arrow([rightCentre, middle + 125], [rightCentre, bottom - 16]);
+  arrow([leftCentre + 8, middle + 78], [right + strandStart - 16, bottom - 4]);
 
   for (const [index, box] of boxes.entries()) {
     assert.ok(box.left >= 0 && box.right <= width && box.top >= 0 && box.bottom <= height, `${box.name} outside figure`);

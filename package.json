@@ -42,6 +42,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261123.1",
     "@types/katex": "^0.16.8",
+    "mathjax": "3.2.2",
     "typescript": "^7.0.2",
     "wrangler": "^4.166.0"
   },

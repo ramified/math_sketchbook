@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import mathjax from "mathjax";
+
+const { startup, tex2svg } = await mathjax.init({
+  loader: { load: ["input/tex-base", "output/svg", "[tex]/ams"] },
+  tex: {
+    packages: ["base", "ams"],
+    formatError(_jax, error) { throw error; },
+  },
+  svg: { fontCache: "none" },
+  startup: { typeset: false },
+});
+const { adaptor } = startup;
+
 
 const width = 680;
 const height = 738;
@@ -48,60 +61,47 @@ function checkFibre(t, first, quotient) {
 
 const number = (value) => Number(value.toFixed(5));
 const point = (coordinates) => coordinates.map(number).join(" ");
-const escape = (value) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-const glyph = (text, { sub, prime = false, tilde = false, subTilde = false, italic = true } = {}) =>
-  ({ text, sub, prime, tilde, subTilde, italic });
-const operator = (text) => glyph(text, { italic: false });
+const escapeAttribute = (value) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
+const tex = String.raw;
+
+function overlaps(box, other) {
+  return box.left < other.right - tolerance && other.left < box.right - tolerance &&
+    box.top < other.bottom - tolerance && other.top < box.bottom - tolerance;
+}
 
 export function buildFigure() {
-  const geometry = [];
+  const segments = [];
+  const dots = [];
   const paths = [];
   const labels = [];
   const boxes = [];
 
-  function path(points, className = "curve", marker = "") {
-    paths.push(`<path class="${className}" d="M${points.map(point).join("L")}"${marker}/>`);
-    for (let i = 1; i < points.length; i++) geometry.push([points[i - 1], points[i]]);
+  function path(points, className = "curve") {
+    paths.push(`<path class="${className}" d="M${points.map(point).join("L")}"/>`);
+    for (let i = 1; i < points.length; i++) {
+      segments.push({ endpoints: [points[i - 1], points[i]], className });
+    }
   }
 
   function dot(x, y) {
-    paths.push(`<circle class="dot" cx="${x}" cy="${y}" r="2.8"/>`);
-    geometry.push([[x - 2.8, y - 2.8], [x + 2.8, y + 2.8]], [[x - 2.8, y + 2.8], [x + 2.8, y - 2.8]]);
+    const radius = 2.8;
+    paths.push(`<circle class="dot" cx="${x}" cy="${y}" r="${radius}"/>`);
+    dots.push({ left: x - radius, right: x + radius, top: y - radius, bottom: y + radius });
   }
 
-  function label(x, y, tokens, size = 15, anchor = "middle") {
-    const subSize = 0.72 * size;
-    const textWidth = (text, fontSize) => 0.55 * fontSize * [...text].length;
-    const widths = tokens.map(({ text, sub, prime }) =>
-      textWidth(text, size) + Math.max(textWidth(sub ?? "", subSize), prime ? 0.3 * size : 0));
-    const total = widths.reduce((sum, value) => sum + value, 0);
-    const start = anchor === "middle" ? x - total / 2 : x;
-    const name = tokens.map(({ text, sub, tilde }) => text + (tilde ? "\u0303" : "") + (sub ?? "")).join("");
-    boxes.push({ name, left: start - 1, right: start + total + 1,
-      top: y - (tokens.some(({ tilde }) => tilde) ? 1.17 : 0.8) * size,
-      bottom: y + (tokens.some(({ sub }) => sub) ? 0.3 : 0.18) * size });
-    let offset = start;
-    const spans = [];
-    const accents = [];
-    function accent(centre, height, fontSize) {
-      const half = 0.19 * fontSize;
-      accents.push(`<path class="tilde" d="M${point([centre - half, height])}q${point([half / 2, -2.5])} ${point([half, 0])}t${point([half, 0])}"/>`);
-    }
-    for (const [i, { text, sub, prime, tilde, subTilde, italic }] of tokens.entries()) {
-      const afterGlyph = offset + textWidth(text, size);
-      if (text.trim()) {
-        spans.push(`<tspan x="${number(offset)}" y="${y}"${italic ? ' class="m"' : ""}>${escape(text)}</tspan>`);
-      }
-      if (tilde) accent(offset + 0.33 * size, y - 0.89 * size, size);
-      if (prime) spans.push(`<tspan x="${number(afterGlyph)}" y="${y}">′</tspan>`);
-      if (sub) {
-        const subBaseline = y + 0.23 * size;
-        spans.push(`<tspan x="${number(afterGlyph)}" y="${number(subBaseline)}" font-size="${number(subSize)}">${escape(sub)}</tspan>`);
-        if (subTilde) accent(afterGlyph + 0.33 * subSize, subBaseline - 0.89 * subSize, subSize);
-      }
-      offset += widths[i];
-    }
-    labels.push(`<text x="${number(start)}" y="${y}" font-size="${size}">${spans.join("")}</text>${accents.join("")}`);
+  function label(name, x, y, { size = 16, align = "center", vertical = "top" } = {}) {
+    const svg = adaptor.firstChild(tex2svg(name, { display: false }));
+    const viewBox = adaptor.getAttribute(svg, "viewBox");
+    const [, , glyphWidth, glyphHeight] = viewBox.split(/\s+/).map(Number);
+    assert.ok(glyphWidth > 0 && glyphHeight > 0, `Missing MathJax bounds for ${name}`);
+
+    // The SVG viewBox uses 1,000 units per em. Scale it directly to avoid rounding in the ex attributes.
+    const widthPx = glyphWidth * size / 1000;
+    const heightPx = glyphHeight * size / 1000;
+    const left = align === "left" ? x : x - widthPx / 2;
+    const top = y - heightPx * ({ top: 0, middle: 0.5, bottom: 1 })[vertical];
+    boxes.push({ name, left, right: left + widthPx, top, bottom: top + heightPx });
+    labels.push(`<svg class="label" aria-hidden="true" data-tex="${escapeAttribute(name)}" x="${number(left)}" y="${number(top)}" width="${number(widthPx)}" height="${number(heightPx)}" viewBox="${viewBox}">${adaptor.innerHTML(svg)}</svg>`);
   }
 
   function strands(first, base) {
@@ -120,20 +120,33 @@ export function buildFigure() {
     }
   }
 
-  label(32, 54, [glyph("X")], 26, "start");
-  label(368, 54, [glyph("X′")], 26, "start");
-  label(32, 432, [glyph("E")], 26, "start");
-  label(368, 346, [glyph("X", { tilde: true })], 26, "start");
-  label(634, bottom + 7, [operator("ℙ¹")], 25, "start");
+  function arrow(from, tip) {
+    const dx = tip[0] - from[0];
+    const dy = tip[1] - from[1];
+    const length = Math.hypot(dx, dy);
+    const ux = dx / length;
+    const uy = dy / length;
+    const base = [tip[0] - ux * 9, tip[1] - uy * 9];
+    const wings = [-1, 1].map((side) => [base[0] - side * uy * 4.5, base[1] + side * ux * 4.5]);
+    path([from, base], "map");
+    paths.push(`<path class="tip" d="M${point(tip)}L${wings.map(point).join("L")}Z"/>`);
+    for (const endpoints of [[tip, wings[0]], wings, [wings[1], tip]]) {
+      segments.push({ endpoints, className: "tip" });
+    }
+  }
+
+  const leftCentre = (left + position(left, 4)) / 2;
+  const rightCentre = (right + position(right, 4)) / 2;
+  const rightEnd = right + strandEnd;
 
   strands(left, top);
   strands(right, top);
   strands(left, middle);
-  path([[right + strandStart, middle], [right + strandEnd, middle]]);
-  path([[right + strandStart, bottom], [right + strandEnd, bottom]]);
-  label(292, top + 1, [glyph("C", { sub: "0" })], 16, "start");
-  label(630, top + 1, [glyph("C", { sub: "0", prime: true })], 16, "start");
-  label(630, middle + 4, [glyph("C", { sub: "0", tilde: true })], 16, "start");
+  path([[right + strandStart, middle], [rightEnd, middle]]);
+  path([[right + strandStart, bottom], [rightEnd, bottom]]);
+  label("C_0", left + strandEnd + 7, top, { align: "left", vertical: "middle" });
+  label("C_0'", rightEnd + 7, top, { align: "left", vertical: "middle" });
+  label(tex`\widetilde C_0`, rightEnd + 7, middle, { align: "left", vertical: "middle" });
 
   for (const index of indices) {
     const x = position(left, index);
@@ -141,67 +154,72 @@ export function buildFigure() {
     path([[x, top - 89], [x, top + 39]]);
     dot(x, top);
     dot(x, top - 60);
-    label(x, top - 98, [glyph("l", { sub: String(index) })]);
-    label(x + 11, top + 3, [glyph("s", { sub: String(index) })], 14, "start");
-    label(x + 10, top - 57, [glyph("r", { sub: String(index) })], 14, "start");
+    label(`l_${index}`, x, top - 96, { vertical: "bottom" });
+    label(`s_${index}`, x + 7, top + 22, { align: "left" });
+    label(`r_${index}`, x + 7, top - 65, { align: "left" });
     dot(x, middle);
-    label(x + 12, middle + 3, [glyph("w", { sub: String(index) })], 14, "start");
+    label(`w_${index}`, x + 6, middle + 21, { align: "left" });
     dot(t, bottom);
-    label(t, bottom + 27, [glyph("b", { sub: String(index) })]);
+    label(`b_${index}`, t, bottom + 12);
 
     for (const [base, tilde] of [[top, false], [middle, true]]) {
       checkFibre(t, right, tilde);
-      for (const curve of [exceptional(t), otherExceptional(t), strictFibre(t)]) {
+      const rs = exceptional(t);
+      const rr = otherExceptional(t);
+      const fibre = strictFibre(t);
+      for (const curve of [rs, rr, fibre]) {
         path(curve.map(([u, v]) => [u, base - v]));
       }
-      label(t + delta, base - 111, [glyph("l", { sub: String(index), prime: !tilde, tilde })]);
-      label(t + 40, base - 96, [glyph("R", { sub: `r,${index}`, tilde })], 14, "start");
-      label(t - 24, base + 54, [glyph("R", { sub: `s,${index}`, tilde })], 14);
+      label(tilde ? tex`\widetilde l_${index}` : `l_${index}'`, t + delta, base - fibre[1][1] - 6, { vertical: "bottom" });
+      const prefix = tilde ? tex`\widetilde ` : "";
+      label(`${prefix}R_{r,${index}}`, rr[1][0] + 4, base - rr[1][1] - 4, { align: "left", vertical: "bottom" });
+      label(`${prefix}R_{s,${index}}`, rs[0][0], base - rs[0][1] + 7);
     }
   }
 
+  label("X", leftCentre, top + 65, { size: 20 });
+  label("X'", rightCentre, top + 65, { size: 20 });
+  label(tex`\widetilde X`, rightCentre, middle + 65, { size: 20 });
+  label("E", leftCentre, middle + 52, { size: 20 });
+  label(tex`\mathbb P^1`, rightCentre, bottom + 36, { size: 20 });
+  label(tex`-K_X\sim 2C_0`, leftCentre, top + 91);
+  label(tex`-K_{X'}\sim 2C_0'+\sum_{i=1}^4 R_{s,i}-\sum_{i=1}^4 R_{r,i}`, rightCentre, top + 91);
+  label(tex`-K_{\widetilde X}\sim 2\widetilde C_0+\sum_{i=1}^4 \widetilde R_{s,i}`, rightCentre, middle + 93);
 
-
-
-
-  function arrow(from, to) {
-    path([from, to], "map", ' marker-end="url(#arrow)"');
-  }
-  arrow([356, 47], [315, 47]);
-  label(335, 34, [glyph("β")], 18);
-  arrow([156, 299], [156, 385]);
-  label(172, 347, [glyph("ρ")], 18);
-  arrow([494, 299], [494, 327]);
-  label(511, 318, [glyph("f")], 18);
-  arrow([494, 587], [494, 647]);
-  arrow([285, 512], [393, 647]);
+  arrow([356, top], [315, top]);
+  label(tex`\beta`, 335.5, top - 6, { vertical: "bottom" });
+  arrow([leftCentre, 313], [leftCentre, 441]);
+  label(tex`\rho`, leftCentre + 10, 377, { align: "left", vertical: "middle" });
+  arrow([rightCentre, 307], [rightCentre, 343]);
+  label("f", rightCentre + 10, 325, { align: "left", vertical: "middle" });
+  arrow([rightCentre, 605], [rightCentre, bottom - 14]);
+  arrow([leftCentre, 554], [right + strandStart - 6, bottom]);
 
   for (const [index, box] of boxes.entries()) {
     assert.ok(box.left >= 0 && box.right <= width && box.top >= 0 && box.bottom <= height, `${box.name} outside figure`);
     for (const other of boxes.slice(index + 1)) {
-      assert.ok(box.right <= other.left + tolerance || other.right <= box.left + tolerance ||
-        box.bottom <= other.top + tolerance || other.bottom <= box.top + tolerance, `${box.name} overlaps ${other.name}`);
+      assert.ok(!overlaps(box, other), `${box.name} overlaps ${other.name}`);
     }
-    for (const segment of geometry) {
-      assert.ok(!intersectsBox(segment, box), `${box.name} overlaps a curve or arrow`);
+    for (const dotBox of dots) {
+      assert.ok(!overlaps(box, dotBox), `${box.name} overlaps a marked point`);
+    }
+    // Expand by the half-width of the strokes so grazing a curve also fails.
+    const padded = { left: box.left - 0.75, right: box.right + 0.75, top: box.top - 0.75, bottom: box.bottom + 0.75 };
+    for (const { endpoints, className } of segments) {
+      assert.ok(!intersectsBox(endpoints, padded), `${box.name} overlaps a ${className === "curve" ? "curve" : "map arrow"}`);
     }
   }
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-labelledby="title desc">
   <title id="title">X, X′ and X̃ over E[2]</title>
   <desc id="desc">The four marked fibres, the exceptional curves on the blow-up and their images in the quotient, with arrows to the bases.</desc>
-  <defs>
-    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="strokeWidth">
-      <path class="tip" d="M0 0L7 3.5L0 7Z"/>
-    </marker>
-  </defs>
   <style>
     .bg { fill: #f7faff; } .curve { stroke: #34465a; stroke-width: 1.45; fill: none; }
-    .dot { fill: #34465a; } .map, .tilde { stroke: #174a86; stroke-width: 1.4; fill: none; } .tip { fill: #174a86; }
-    text { font-family: "Cambria Math", Cambria, Georgia, serif; fill: #14253a; } .m { font-style: italic; }
+    .dot { fill: #34465a; } .map { stroke: #174a86; stroke-width: 1.4; fill: none; } .tip { fill: #174a86; }
+    .label { color: #14253a; }
     @media (prefers-color-scheme: dark) {
       .bg { fill: #192331; } .curve { stroke: #c7d4e5; } .dot { fill: #c7d4e5; }
-      .map, .tilde { stroke: #a5cdff; } .tip { fill: #a5cdff; } text { fill: #e0ebf8; }
+      .map { stroke: #a5cdff; } .tip { fill: #a5cdff; } .label { color: #e0ebf8; }
     }
   </style>
   <rect class="bg" width="${width}" height="${height}" rx="10"/>
@@ -210,6 +228,7 @@ export function buildFigure() {
 </svg>
 `;
 }
+
 
 // Clip the segment's parameter interval against the horizontal and vertical bounds.
 function intersectsBox([from, to], box) {

@@ -49,7 +49,7 @@ Every new task spec must require following this file.
 
 ## Lessons from the editor's remarks (distilled 2026-12-01 from remarks #1–#52)
 
-The nightly remark run appends to this section. Last distilled through editor message id 231 (GRH book) and 293 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
+The nightly remark run appends to this section. Last distilled through editor message id 231 (GRH book) and 312 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
 numbers are evidence, not required reading; "SP #n" is remark n of the Small problems book.
 
 - **Display the formula, do not describe it.** When a statement or definition specifies a quantity, write it as a
@@ -81,7 +81,8 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   on. This includes the standard tools of the field, which the editor asks for every time: invariants $M^G$,
   inflation–restriction, Shapiro's lemma, the Teichmüller character, the ramification index, the conductor, the
   Legendre symbol, $\ell$-primary parts, generalized Bernoulli numbers, the Hilbert class field, the Artin map and
-  the trace of a finite morphism. A formula about such a tool (a trace of a pullback) needs its one-line reason.
+  the trace of a finite morphism. Once a hidden definition exists, link it again from the first use of its notation
+  in every later chapter or setup, not only at the first use in the book (SP #120). A formula about such a tool (a trace of a pullback) needs its one-line reason.
   Never use private jargon such as "auxiliary
   field", "field-existence input" or "archimedean parameter" without a definition, and give every constructed field
   or extension a name. A hidden definition also lets the statement get shorter. When it is a special case of a
@@ -98,13 +99,15 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   change it in every result of the book, not only in the one remarked on. Call a defined notion by its defined
   name, with no extra adjective ("numerator", not "signed numerator"). When two statements about similar objects on
   different spaces look contradictory, say which space each one is about and explain in a remark how one turns into
-  the other. When an underived functor stands where a
+  the other. Never name a map or object by a phrase such as "the embedding given by $H^0(\omega_C)$" or "the
+  canonical model": display the map with source, target and formula in coordinates, then name its image. When an underived functor stands where a
   derived one is natural (a pushforward, a pullback), say what the derived functor is and why its higher terms
   vanish. Keep general letters ($S$, $X$) for general objects and give a special object its own descriptive name.
   Never use one notation for two operations that can meet in one formula (the sum of points in a group and the sum
   of points as a divisor), and never a symbol whose standard meaning is something else ($\oplus$ for a group law
   reads as a direct sum). When a map into a group and the elements of the group or of its Lie algebra appear
-  together, give the source and target of each. (#66, #78, #91; SP #26, #42, #62, #66, #68, #85, #98, #103, #104)
+  together, give the source and target of each. (#66, #78, #91; SP #26, #42, #62, #66, #68, #85, #98, #103, #104,
+  #121, #122)
 - **General first, then specialize.** State a definition or result in its natural generality (the Picard group of
   any scheme, the length of a module over any ring, the Tate twist $(n)$ for every $n\in\Z$, restriction along any
   finite Galois extension, all cohomology groups of a twist rather than only its global sections) and then
@@ -125,7 +128,9 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   automorphisms, and the special cases follow in a table. A computed dimension is stated for the whole family of
   objects the standard source treats, not only for the one needed. A formula for the members of a family invites
   the question for pairs: give $\operatorname{Hom}$ and $\operatorname{Ext}$ between two members (two twists) too.
-  (#58, #59, #67, #72; SP #60, #61, #67, #73–#77, #90, #92, #99, #108, #110)
+  This holds inside the proof of an example too: a computation for one curve (its genus, a basis of its
+  differentials) that is an instance of a standard family result becomes a lemma for the family, with a citation,
+  and the example applies it. (#58, #59, #67, #72; SP #60, #61, #67, #73–#77, #90, #92, #99, #108, #110, #123)
 - **Motivation starts from what the reader already knows at that point of the book.** No forward references to later
   chapters or outside papers in a Motivation result. Before defining an auxiliary object (a weighted count, a gain),
   say in plain words what problem it solves in the estimate; the reader should know why it exists before reading

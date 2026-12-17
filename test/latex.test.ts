@@ -26,11 +26,111 @@ test("text accents, TeX-only strings and qed leave shared math macros available"
   assert.deepEqual(math.warnings, []);
 });
 
+test("leavevmode is silent in text", () => {
+  const out = renderTex(String.raw`\leavevmode \emph{Proof}.`, {});
+  assert.equal(out.html, "<p><em>Proof</em>.</p>");
+  assert.deepEqual(out.warnings, []);
+});
+
+test("qedhere is silent in text", () => {
+  const out = renderTex(String.raw`Done. \qedhere`, {});
+  assert.equal(out.html, "<p>Done.</p>");
+  assert.deepEqual(out.warnings, []);
+});
+
+test("display math omits qedhere before rendering with KaTeX", () => {
+  for (const [source, expected] of [
+    [String.raw`\[\frac{x\qedhere}{2}\]`, String.raw`\[\frac{x}{2}\]`],
+    [String.raw`\begin{equation}x=1\qedhere\end{equation}`, String.raw`\begin{equation}x=1\end{equation}`],
+    [String.raw`\begin{align}x&=1\label{eq:first}\qedhere\end{align}`,
+      String.raw`\begin{align}x&=1\label{eq:first}\end{align}`],
+  ]) {
+    const out = renderTex(source, {});
+    assert.deepEqual(out.warnings, []);
+    assert.deepEqual(out, renderTex(expected, {}));
+  }
+});
+
 test("unlabelled equation and align preserve KaTeX HTML", () => {
   for (const source of [String.raw`\begin{equation}x=1\end{equation}`, String.raw`\begin{align}x&=1\\y&=2\end{align}`]) {
     const expected = katex.renderToString(source, { displayMode: true, strict: "ignore" });
     assert.equal(renderTex(source, {}).html, `<div class="math-display">${expected}</div>`);
   }
+});
+
+test("tabular renders booktabs rules, aligned columns and ordinary TeX in cells", () => {
+  const { macros } = buildMacros(String.raw`\newcommand{\sm}[1]{\mathsf{#1}}`);
+  const source = String.raw`Before.
+\begin{tabular}{@{}|>{\raggedright\arraybackslash}p{.4\textwidth}<{ignored}crX|@{}}
+\toprule
+Name & Symbol & Value & Other \\[2pt]
+Heading & Group & Count & Source \\
+\midrule
+A \& B & $\sm{G}$ & \ref{LE22} & \cite{Dav} \\
+\hline
+\emph{Another} & $\begin{array}{cc}x&y\\z&w\end{array}$ & & Last \\
+\bottomrule
+\end{tabular}
+After.`;
+  const out = renderTex(source, macros);
+  assert.deepEqual(out.warnings, []);
+  assert.deepEqual(out.refs, ["LE22"]);
+  assert.deepEqual(findRefTargets(source).map(({ target }) => target), out.refs);
+  assert.match(out.html, /^<p>Before\.<\/p>\n<div class="tex-table-scroll"><table class="tex-table"><thead>/);
+  assert.match(out.html, /<tr class="tex-table-rule-above"><th class="tex-table-p" scope="col">Name<\/th><th class="tex-table-c" scope="col">Symbol<\/th><th class="tex-table-r" scope="col">Value<\/th><th class="tex-table-l" scope="col">Other<\/th><\/tr>/);
+  assert.match(out.html, /Source<\/th><\/tr><\/thead><tbody><tr class="tex-table-rule-above"><td class="tex-table-p">A &amp; B<\/td>/);
+  assert.match(out.html, /<mi mathvariant="sans-serif">G<\/mi>/);
+  assert.ok(out.html.includes('<td class="tex-table-r">' + REF_OPEN + 'LE22' + REF_CLOSE + '</td>'));
+  assert.match(out.html, /href="\/bibliography#cite-Dav">Dav<\/a>/);
+  assert.match(out.html, /<tr class="tex-table-rule-above tex-table-rule-below"><td class="tex-table-p"><em>Another<\/em><\/td>/);
+  assert.match(out.html, /<td class="tex-table-r"><\/td><td class="tex-table-l">Last<\/td><\/tr><\/tbody><\/table><\/div>\n<p>After\.<\/p>$/);
+  assert.doesNotMatch(out.html, /2pt|arraystretch|textwidth|ignored/);
+});
+
+test("table captions keep their position and use field-local numbers with overrides", () => {
+  const source = String.raw`\begin{tabular}{l}Standalone\end{tabular}
+\begin{table}[htbp]
+\caption[Short]{An \emph{upper} caption}
+\label{table:upper}
+\centering
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{l}First\end{tabular}
+\tablenumber{7.2}
+\end{table}
+\begin{table}[b]
+\begin{tabular}{l}Second\end{tabular}
+\caption{A lower caption}
+\end{table}`;
+  const out = renderTex(source, {});
+  assert.deepEqual(out.warnings, []);
+  assert.match(out.html, /<figure class="tex-table-float"><figcaption>Table 7\.2\. An <em>upper<\/em> caption<\/figcaption>\n<div class="tex-table-scroll">/);
+  assert.match(out.html, /Second<\/td><\/tr><\/tbody><\/table><\/div>\n<figcaption>Table 2\. A lower caption<\/figcaption><\/figure>/);
+  assert.doesNotMatch(out.html, /htbp|Short|table:upper|arraystretch|tablenumber|<th\b/);
+  assert.match(renderTex(String.raw`\begin{table}\caption{Another field}\end{table}`, {}).html, /<figcaption>Table 1\. Another field<\/figcaption>/);
+});
+
+test("equations inside tables render without labels or automatic numbers", () => {
+  const source = String.raw`\begin{table}\label{table:one}
+\begin{tabular}{l}\begin{equation}x=1\label{real}\end{equation}\end{tabular}
+\caption{Values \(\vphantom{y}\label{inline}\)}
+\end{table}
+\begin{tabular}{l}\[y=2\label{standalone}\]\end{tabular}
+\begin{equation}z=3\label{real}\end{equation}`;
+  const out = renderTex(source, {});
+  assert.deepEqual(out.warnings, []);
+  assert.deepEqual(out.equationLabels, [{ label: "real", tag: undefined }]);
+  assert.deepEqual(extractEquationLabels(source), out.equationLabels);
+  const tables = out.html.slice(0, out.html.lastIndexOf("</table>"));
+  assert.match(tables, /<mi>x<\/mi>/);
+  assert.match(tables, /<mi>y<\/mi>/);
+  assert.doesNotMatch(tables, /katex-tag|class="eqn-num"/);
+  assert.ok(!tables.includes(EQ_OPEN));
+  assert.ok(out.html.includes(EQ_OPEN + "real" + EQ_CLOSE));
+});
+
+test("unrelated unknown environments still warn", () => {
+  const out = renderTex(String.raw`\begin{unrecognized}Text\end{unrecognized}`, {});
+  assert.deepEqual(out.warnings, [{ line: 1, message: "Unsupported environment unrecognized; its content is shown as plain text." }]);
 });
 
 test("labelled align marks both outputs, leaves its plain row unnumbered and preserves the annotation", () => {

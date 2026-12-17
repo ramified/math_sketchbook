@@ -84,6 +84,7 @@ const parser = getParser({
     systeme: { signature: "s o o m" },
     hbox: { signature: "m" },
     tag: { signature: "s m" },
+    tablenumber: { signature: "m" },
     texorpdfstring: { signature: "m m" },
   },
 });
@@ -116,6 +117,8 @@ const MATH_TEXT_MACROS = new Set([
 ]);
 const FIGURE_SRC_RE = /^\/static\/figures\/[A-Za-z0-9_-][A-Za-z0-9._-]*\.(svg|png|jpe?g|webp)$/;
 const CITE_MACROS = new Set(["cite", "citep", "citet"]);
+const TABLE_ENVS = new Set(["table", "tabular"]);
+const TABLE_RULES = new Set(["toprule", "midrule", "bottomrule", "hline"]);
 
 export function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
@@ -203,6 +206,7 @@ function displayEquationRows(n: Node): { labels: Node[]; tag?: Node }[] {
       if (child.content === "label") row.labels.push(child);
       if (child.content === "tag") row.tag = child;
     } else if (["group", "environment", "mathenv"].includes(child.type) && Array.isArray(child.content)) {
+      if (TABLE_ENVS.has(envName(child))) return;
       // An aligned or split group shares the number of its enclosing displayed row.
       child.content.forEach((node) => collect(node, row));
     }
@@ -324,6 +328,8 @@ class Renderer {
   equationLabels: EquationLabel[] = [];
   equationRefs: string[] = [];
   private seenEquationLabels = new Set<string>();
+  private tableCount = 0;
+  private inTable = false;
   private src: string;
   private macros: Macros;
   private editorPreview: boolean;
@@ -344,7 +350,7 @@ class Renderer {
   }
 
   math(tex: string, display: boolean, n: Node, start = n.position?.start.offset ?? 0, holdTail = false): string {
-    const rows = display && tex.includes("\\label") ? displayEquationRows(n) : [];
+    const rows = display && !this.inTable && tex.includes("\\label") ? displayEquationRows(n) : [];
     if (this.collectLabels) {
       for (const row of rows) {
         const label = equationLabel(row, this.src);
@@ -353,6 +359,7 @@ class Renderer {
       return "";
     }
     const edits: { start: number; end: number; value: string }[] = [];
+    const sourceEdits: typeof edits = [];
     const slots: { html: string; mathml: string }[] = [];
     const arrayTags: (string | undefined)[] = [];
     let markerPrefix = "";
@@ -366,12 +373,12 @@ class Renderer {
       slots.push({ html, mathml });
       return token;
     };
-    const replaceMacro = (node: Node, value: string) => {
-      edits.push({ start: node.position!.start.offset - start, end: macroEnd(node, this.src) - start, value });
+    const replaceMacro = (node: Node, value: string, replacements = edits) => {
+      replacements.push({ start: node.position!.start.offset - start, end: macroEnd(node, this.src) - start, value });
     };
 
+    let labelled = false;
     if (rows.length) {
-      let labelled = false;
       for (const row of rows) {
         const equation = equationLabel(row, this.src);
         for (const node of row.labels) {
@@ -396,9 +403,11 @@ class Renderer {
         } else if (row.tag) arrayTags.push(undefined);
         row.labels.forEach((node, i) => replaceMacro(node, i === 0 ? tag : ""));
       }
+    }
+    if (labelled || (display && this.inTable)) {
       const env = envName(n);
       const starred = LABELLED_ENV[env.replace(/\*$/, "")];
-      if (labelled && starred && starred !== env) {
+      if (starred && starred !== env) {
         const open = /^\\begin\s*\{\s*[^}]+\}/.exec(tex);
         const close = /\\end\s*\{\s*[^}]+\}$/.exec(tex);
         if (open && close) {
@@ -408,12 +417,17 @@ class Renderer {
       }
     }
 
-    if (MATH_REF_RE.test(tex) || tex.includes("\\label")) {
+    const stripQedHere = display && tex.includes("\\qedhere");
+    if (MATH_REF_RE.test(tex) || tex.includes("\\label") || stripQedHere) {
       let outsideText = false;
       const visit = (nodes: Node[], textMode: boolean) => {
         for (const child of nodes) {
           const name = child.type === "macro" ? String(child.content) : "";
-          if (name === "label" && textMode && child.position && mainArg(child)) {
+          if (stripQedHere && name === "qedhere" && child.position) {
+            replaceMacro(child, "", sourceEdits);
+            continue;
+          }
+          if (name === "label" && (textMode || this.inTable) && child.position && mainArg(child)) {
             replaceMacro(child, "");
             continue;
           }
@@ -441,13 +455,18 @@ class Renderer {
       visit((n.content as Node[] | undefined) ?? [], false);
       if (outsideText) this.warn(n, "\\ref inside math works only inside \\text{...}.");
     }
-    const parts: string[] = [];
-    let cursor = 0;
-    for (const edit of edits.sort((a, b) => a.start - b.start)) {
-      parts.push(tex.slice(cursor, edit.start), edit.value);
-      cursor = edit.end;
-    }
-    const prepared = parts.join("") + tex.slice(cursor);
+    const applyEdits = (replacements: typeof edits) => {
+      const parts: string[] = [];
+      let cursor = 0;
+      for (const edit of replacements.sort((a, b) => a.start - b.start || b.end - a.end)) {
+        if (edit.start < cursor) continue;
+        parts.push(tex.slice(cursor, edit.start), edit.value);
+        cursor = edit.end;
+      }
+      return parts.join("") + tex.slice(cursor);
+    };
+    const annotation = applyEdits(sourceEdits);
+    const prepared = edits.length ? applyEdits([...edits, ...sourceEdits]) : annotation;
 
     try {
       const rendered = katex.renderToString(prepared, {
@@ -469,7 +488,7 @@ class Renderer {
           return number ? `${open}<mtext>${number}</mtext></mtd>` : match;
         })
         .replace(markers, (match, index: string) => slots[Number(index)]?.mathml ?? match)
-        .replace(/(<annotation encoding="application\/x-tex">)[^<]*/, (_, open: string) => open + escapeHtml(tex));
+        .replace(/(<annotation encoding="application\/x-tex">)[^<]*/, (_, open: string) => open + escapeHtml(annotation));
       return mathml + html.slice(htmlStart)
         .replace(markers, (match, index: string) => slots[Number(index)]?.html ?? match);
     } catch (e) {
@@ -477,7 +496,7 @@ class Renderer {
         : e instanceof Error ? e.message : String(e);
       this.warn(n, `Math error: ${msg}`);
       const cls = display ? "math-error display" : "math-error";
-      return `<span class="${cls}" title="${escapeHtml(msg)}">${escapeHtml(tex)}</span>`;
+      return `<span class="${cls}" title="${escapeHtml(msg)}">${escapeHtml(annotation)}</span>`;
     }
   }
 
@@ -561,6 +580,7 @@ class Renderer {
       switch (n.type) {
         case "macro": {
           const name = String(n.content);
+          if (name === "leavevmode" || name === "qedhere") break;
           if (Object.hasOwn(ACCENTS, name) && !n.args?.length) {
             const j = nodes[i + 1]?.type === "whitespace" ? i + 2 : i + 1;
             const following = nodes[j];
@@ -643,6 +663,13 @@ class Renderer {
 
   macro(n: Node): Seg[] {
     const name = n.content as string;
+    if (this.inTable) {
+      if (name === "tablenumber") return [];
+      if (name === "renewcommand") {
+        const command = n.args?.find((arg) => arg.openMark === "{")?.content;
+        if (command?.length === 1 && command[0].type === "macro" && command[0].content === "arraystretch") return [];
+      }
+    }
     if (REF_MACROS.has(name)) {
       const parts: string[] = [];
       for (const t of refTargets(n)) {
@@ -749,6 +776,16 @@ class Renderer {
   environment(n: Node): Seg[] {
     const env = envName(n);
     const body = n.content as Node[];
+    if (TABLE_ENVS.has(env)) {
+      if (this.collectLabels) return [];
+      const wasInTable = this.inTable;
+      this.inTable = true;
+      try {
+        return [env === "table" ? this.tableFloat(body) : this.tabular(n, body)];
+      } finally {
+        this.inTable = wasInTable;
+      }
+    }
     if (env === "unclear") {
       const note = this.editorPreview ? plainText(optArg(n)).trim() : "";
       const heading = "A step here is still a rough draft." + (note ? " " + escapeHtml(note) : "");
@@ -768,6 +805,72 @@ class Renderer {
     if (env === "verbatim") return [{ kind: "block", html: `<pre>${escapeHtml(plainText(body))}</pre>` }];
     this.warn(n, `Unsupported environment ${env}; its content is shown as plain text.`);
     return [{ kind: "block", html: `<div class="env-unknown">${assemble(this.segs(body), true)}</div>` }];
+  }
+
+  tableFloat(body: Node[]): Seg {
+    const count = ++this.tableCount;
+    const override = body.find((node) => node.type === "macro" && node.content === "tablenumber");
+    const number = (override && plainText(mainArg(override)).trim()) || String(count);
+    const segments: Seg[] = [];
+    let start = 0;
+    for (const [i, node] of body.entries()) {
+      if (node.type !== "macro" || node.content !== "caption") continue;
+      segments.push(...this.segs(body.slice(start, i)));
+      segments.push({
+        kind: "block",
+        html: `<figcaption>Table ${escapeHtml(number)}. ${this.inline(mainArg(node))}</figcaption>`,
+      });
+      start = i + 1;
+    }
+    segments.push(...this.segs(body.slice(start)));
+    return { kind: "block", html: `<figure class="tex-table-float">${assemble(segments, true)}</figure>` };
+  }
+
+  tabular(n: Node, body: Node[]): Seg {
+    // The width and the contents of @{}, >{} and <{} are separate group nodes.
+    const columns = plainText(mainArg(n)?.filter((node) => node.type === "string")).match(/[A-Za-z]/g) ?? [];
+    const rows: Node[][][] = [];
+    const rules = new Set<number>();
+    let headerEnd: number | undefined;
+    let cells: Node[][] = [[]];
+    const finishRow = () => {
+      rows.push(cells);
+      cells = [[]];
+    };
+    const finishPendingRow = () => {
+      if (cells.length > 1 || cells[0].some((node) => !["whitespace", "comment", "parbreak"].includes(node.type))) {
+        finishRow();
+      }
+    };
+    for (const node of body) {
+      const name = node.type === "macro" ? String(node.content) : "";
+      if (name === "\\") finishRow(); // The parser attaches (and we ignore) any optional row spacing.
+      else if (node.type === "string" && node.content === "&") cells.push([]);
+      else if (TABLE_RULES.has(name)) {
+        finishPendingRow();
+        rules.add(rows.length);
+        if (name === "midrule") headerEnd ??= rows.length;
+      } else if (name !== "label") cells.at(-1)!.push(node);
+    }
+    finishPendingRow();
+
+    const rendered = rows.map((row, i) => {
+      const classes = [];
+      if (rules.has(i)) classes.push("tex-table-rule-above");
+      if (i === rows.length - 1 && rules.has(rows.length)) classes.push("tex-table-rule-below");
+      const tag = i < (headerEnd ?? 0) ? "th" : "td";
+      const scope = tag === "th" ? ' scope="col"' : "";
+      const contents = row.map((cell, j) => {
+        const col = columns[j];
+        const alignment = col === "c" || col === "r" || col === "p" ? col : "l";
+        return `<${tag} class="tex-table-${alignment}"${scope}>${this.inline(cell)}</${tag}>`;
+      });
+      return `<tr${classes.length ? ' class="' + classes.join(" ") + '"' : ""}>${contents.join("")}</tr>`;
+    });
+    const head = headerEnd ? `<thead>${rendered.slice(0, headerEnd).join("")}</thead>` : "";
+    const rest = rendered.slice(headerEnd ?? 0).join("");
+    const tbody = rest ? `<tbody>${rest}</tbody>` : "";
+    return { kind: "block", html: `<div class="tex-table-scroll"><table class="tex-table">${head}${tbody}</table></div>` };
   }
 
   list(env: string, body: Node[]): Seg {

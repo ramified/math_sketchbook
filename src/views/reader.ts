@@ -4,11 +4,19 @@ import type { PartRow, ProofRow, ResultRow, SectionRow } from "../types.ts";
 import { parseBibliography, renderTex, stripDraftNotes } from "../latex.ts";
 import { layout } from "./layout.ts";
 
+/** A TeX title as plain text for the browser tab: the PDF branch of \texorpdfstring, dashes, no commands. */
+function plainTitle(tex: string): string {
+  return stripDraftNotes(tex)
+    .replace(/\\texorpdfstring\{(?:[^{}]|\{[^{}]*\})*\}\{([^{}]*)\}/g, "$1")
+    .replace(/---/g, "\u2014").replace(/--/g, "\u2013").replace(/\\([_&%#])/g, "$1")
+    .replace(/\\[a-zA-Z]+\*?/g, "").replace(/[${}]/g, "").replace(/\s+/g, " ").trim();
+}
+
 function page(ctx: Ctx, title: string, body: SafeHtml, editorLoginHref?: string, entry?: Entry): string {
   const bookTitle = ctx.settings.book_title ?? "Notes";
   const part = entry && ctx.book.parts.find((p) => p.id === entry.partId);
   return layout({
-    title: title ? `${stripDraftNotes(title)} — ${part && part.title !== bookTitle ? part.title + " — " : ""}${bookTitle}` : bookTitle, bookTitle, body,
+    title: title ? `${plainTitle(title)} — ${part && part.title !== bookTitle ? plainTitle(part.title) + " — " : ""}${bookTitle}` : bookTitle, bookTitle, body,
     foldDrafts: ctx.settings.fold_drafts === "1", editorLoginHref,
     sidebar: part && entry ? sideToc(ctx, part, entry) : undefined,
   });
@@ -80,8 +88,8 @@ export function homePage(ctx: Ctx): string {
   return page(ctx, "", html`${heading}
 <ul class="book-cards">${ctx.book.parts.map((part) => {
     const count = ctx.book.chaptersOf.get(part.id)?.length ?? 0;
-    return html`<li><h2><a href="/tag/${part.tag}">${part.title}</a></h2>
-      ${part.description ? html`<p>${part.description}</p>` : ""}
+    return html`<li><h2><a href="/tag/${part.tag}">${raw(titleHtml(ctx, part.title))}</a></h2>
+      ${part.description ? html`<p>${raw(titleHtml(ctx, part.description))}</p>` : ""}
       <p class="muted">${count} ${count === 1 ? "chapter" : "chapters"}</p></li>`;
   })}</ul>
 ${other.length ? html`<h2>Other chapters</h2>${toc(ctx, other)}` : ""}`);
@@ -90,7 +98,7 @@ ${other.length ? html`<h2>Other chapters</h2>${toc(ctx, other)}` : ""}`);
 export async function partPage(ctx: Ctx, part: PartRow): Promise<string> {
   const e = ctx.book.byTag.get(part.tag)!;
   return page(ctx, part.title, html`${breadcrumb(ctx, e)}
-<h1>${part.title} <a class="tag-link" href="/tag/${part.tag}">${part.tag}</a></h1>
+<h1>${raw(titleHtml(ctx, part.title))} <a class="tag-link" href="/tag/${part.tag}">${part.tag}</a></h1>
 ${pageIntroAndResults(ctx, await introHtml(ctx, part))}
 ${toc(ctx, ctx.book.chaptersOf.get(part.id) ?? [])}`, `/edit/part/${part.tag}`);
 }
@@ -100,7 +108,7 @@ function sideToc(ctx: Ctx, part: PartEntry, entry: Entry): SafeHtml {
   const chapterId = section?.kind === "chapter" ? section.id : section?.parentId;
   const link = (e: Entry) => html`<a href="/tag/${e.tag}"${e.tag === section?.tag ? raw(' aria-current="true"') : ""}><span class="num">${e.number}</span> ${raw(titleHtml(ctx, e.title, e.partId))}</a>`;
   return html`<nav class="toc book-side-toc" aria-label="Book contents">
-  <a class="book-side-title" href="/tag/${part.tag}">${part.title}</a>
+  <a class="book-side-title" href="/tag/${part.tag}">${raw(titleHtml(ctx, part.title))}</a>
   <ol>${(ctx.book.chaptersOf.get(part.id) ?? []).map((ch) => html`<li><details${ch.id === chapterId ? raw(" open") : ""}>
     <summary>${link(ch)}</summary>
     <ol>${(ctx.book.sectionsOf.get(ch.id) ?? []).map((s) => html`<li>${link(s)}</li>`)}</ol>
@@ -111,7 +119,7 @@ function sideToc(ctx: Ctx, part: PartEntry, entry: Entry): SafeHtml {
 function breadcrumb(ctx: Ctx, e: Entry): SafeHtml {
   const parts: SafeHtml[] = [html`<a href="/">Contents</a>`];
   const book = e.kind !== "part" && ctx.book.parts.find((p) => p.id === e.partId);
-  if (book) parts.push(html`<a href="/tag/${book.tag}">${book.title}</a>`);
+  if (book) parts.push(html`<a href="/tag/${book.tag}">${raw(titleHtml(ctx, book.title))}</a>`);
   const chain: Entry[] = [];
   let cur: Entry | undefined = e.parentId !== null ? ctx.book.sectionById.get(e.parentId) : undefined;
   while (cur) {
@@ -213,8 +221,8 @@ export async function knowlResult(ctx: Ctx, r: ResultRow, proofs: ProofRow[]): P
 
 export function knowlPart(ctx: Ctx, part: PartEntry): string {
   return html`<article class="result" data-tag="${part.tag}">
-<header class="result-head"><span class="result-label">${part.title}</span></header>
-${part.description ? html`<p>${part.description}</p>` : ""}
+<header class="result-head"><span class="result-label">${raw(titleHtml(ctx, part.title))}</span></header>
+${part.description ? html`<p>${raw(titleHtml(ctx, part.description))}</p>` : ""}
 <ul class="dep-list">${(ctx.book.chaptersOf.get(part.id) ?? []).map((ch) =>
     html`<li><a class="ref" href="/tag/${ch.tag}" data-tag="${ch.tag}">${ch.label}</a> ${raw(titleHtml(ctx, ch.title, ch.partId))}</li>`,
   )}</ul>

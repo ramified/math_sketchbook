@@ -89,7 +89,7 @@
 
     let el = anchor.parentElement;
     while (el && el !== document.body) {
-      if (el.matches("li, dd, dt, td")) return { el, inside: true };
+      if (el.matches("li, dd, dt, td, th")) return { el, inside: true };
       const d = getComputedStyle(el).display;
       if (d !== "inline" && d !== "inline-block" && d !== "contents") return { el, inside: false };
       el = el.parentElement;

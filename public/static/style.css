@@ -217,6 +217,16 @@ li.labeled > .item-label + p { display: inline; margin: 0; }
 .footnote { font-size: 0.85em; color: var(--muted); }
 .smallcaps { font-variant: small-caps; }
 .center { text-align: center; }
+.tex-table-float { margin: 0.8rem 0; }
+.tex-table-float > figcaption { margin: 0.25em 0; text-align: center; font-size: 0.85em; }
+.tex-table-scroll { max-width: 100%; margin: 0.4em 0; overflow-x: auto; }
+.tex-table { margin-inline: auto; border-collapse: collapse; }
+.tex-table :is(th, td) { padding: 0.15em 0.55em; text-align: left; vertical-align: top; }
+.tex-table .tex-table-c { text-align: center; }
+.tex-table .tex-table-r { text-align: right; }
+.tex-table .tex-table-p { overflow-wrap: anywhere; }
+.tex-table-rule-above > :is(th, td) { border-top: 1px solid var(--muted); }
+.tex-table-rule-below > :is(th, td) { border-bottom: 1px solid var(--muted); }
 blockquote { margin: 0.8rem 0; padding-left: 1rem; border-left: 3px solid var(--border); }
 
 /* references and knowls */

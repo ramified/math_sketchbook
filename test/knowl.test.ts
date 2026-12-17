@@ -102,7 +102,7 @@ test("knowls open after a whole display and use the surrounding text block for i
   assert.equal(body.children.at(-3), paragraph);
   assert.deepEqual(body.children.slice(-2).map(box => box.dataset.tag).sort(), ["MNOP", "QRST"]);
 
-  for (const [selector, display] of [["li", "list-item"], ["td", "table-cell"]]) {
+  for (const [selector, display] of [["li", "list-item"], ["td", "table-cell"], ["th", "table-cell"]]) {
     const container = add(body, selector, display);
     const inline = mathBox(container);
     clickReference(inline, "UVWX");

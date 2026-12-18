@@ -34,6 +34,11 @@ Every new task spec must require following this file.
 ## Notation
 
 - Write the empty set as `\varnothing`, never `\emptyset`. (SP #124)
+- Write the removal of a subset with `\smallsetminus`, never `\setminus`, which looks like a quotient. (SP #132)
+- Write the tangent sheaf as $\mathcal T_X$ and the tangent space at a point as $T_xX$. Write the fibre of a vector
+  bundle at a point as $\mathcal E|_t=\mathcal E\otimes k(t)$ and keep $\mathcal E_t$ for the stalk. When a vector space
+  is identified with a fibre (a tangent space with the fibre of a pulled-back bundle), write the identification as a
+  formula where it is used. (SP #129, #130)
 - Use `\ln` for logarithms and `\le` for the slanted inequality. The shared macros map `\le`, `\leq`, `\ge`, and `\geq` to their slanted forms.
 - Prefer `align*` for multiline displays and case splits, with conditions in a right column introduced by `&&`.
 
@@ -50,7 +55,7 @@ Every new task spec must require following this file.
 
 ## Lessons from the editor's remarks (distilled 2026-12-01 from remarks #1–#52)
 
-The nightly remark run appends to this section. Last distilled through editor message id 233 (GRH book) and 321 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
+The nightly remark run appends to this section. Last distilled through editor message id 233 (GRH book) and 332 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
 numbers are evidence, not required reading; "SP #n" is remark n of the Small problems book.
 
 - **Display the formula, do not describe it.** When a statement or definition specifies a quantity, write it as a
@@ -108,9 +113,10 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   vanish. Keep general letters ($S$, $X$) for general objects and give a special object its own descriptive name.
   Never use one notation for two operations that can meet in one formula (the sum of points in a group and the sum
   of points as a divisor), and never a symbol whose standard meaning is something else ($\oplus$ for a group law
-  reads as a direct sum). When a map into a group and the elements of the group or of its Lie algebra appear
+  reads as a direct sum; $\mathcal A_d$ for a space of sections reads as a moduli space of abelian varieties).
+  When a map into a group and the elements of the group or of its Lie algebra appear
   together, give the source and target of each. (#66, #78, #91; SP #26, #42, #62, #66, #68, #85, #98, #103, #104,
-  #121, #122)
+  #121, #122, #133)
 - **General first, then specialize.** State a definition or result in its natural generality (the Picard group of
   any scheme, the length of a module over any ring, the Tate twist $(n)$ for every $n\in\Z$, restriction along any
   finite Galois extension, all cohomology groups of a twist rather than only its global sections) and then
@@ -121,7 +127,9 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   reprove it. A formula that is a special case of another part of the same result (a self-intersection as the
   case $D_1=D_2$) is not a separate claim: put it as "In particular" after the general formula. Give a general
   construction (a quotient by an involution, a blow-up) its own section, stated with no special geometry of the
-  example, so it can cite the literature and apply to other cases (Kummer surfaces), then specialize. This holds
+  example, so it can cite the literature and apply to other cases (Kummer surfaces), then specialize. When a chapter
+  uses several standard constructions, collect them in one section before the special objects and give each the same
+  package in the same order: canonical bundles, direct images, Chow groups and cohomology, canonical class (SP #128). This holds
   for standard tools too (derivations and Kähler differentials for any ring map and module, not only for $\C/\Q$):
   go all the way to the textbook generality, not halfway. Give each lemma the largest natural range of its
   parameters (linearity over all algebraic numbers, not only over $\Q$) so that every later use is covered; when a
@@ -257,9 +265,9 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
 - **Split the key step** into separate lemmas with a short motivation and named proof steps. If one proof part needs
   several steps, or one part is much harder than the other, give it its own lemma. A general fact stated inside a
   proof ("in general, ...") becomes its own hidden proposition before the result, linked from the proof.
-  A lemma with content of its own (a structure result, a genus formula) that a listed result cites is listed, so that
-  it has a number; hide only definitions and technical steps.
-  (Small problems, 2026-12-02; SP #40, #71, #127)
+  Every lemma that a listed result cites with a plain `\ref` is itself listed: an unlisted result has no number, so
+  the citation prints its whole title. Hide only definitions linked from a word with `\hyperref`.
+  (Small problems, 2026-12-02; SP #40, #71, #127, #131)
 - **Prove "if and only if" in two marked parts**, $\Leftarrow$ and $\Rightarrow$, the easier one first. Open each part
   by saying what is assumed and what must be shown. (SP #30)
 - **Proof labels match statement labels**: parts (i), (ii) in the statement are proved under \emph{(i)}, \emph{(ii)},

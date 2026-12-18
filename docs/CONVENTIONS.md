@@ -55,7 +55,7 @@ Every new task spec must require following this file.
 
 ## Lessons from the editor's remarks (distilled 2026-12-01 from remarks #1–#52)
 
-The nightly remark run appends to this section. Last distilled through editor message id 233 (GRH book) and 332 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
+The nightly remark run appends to this section. Last distilled through editor message id 233 (GRH book) and 339 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
 numbers are evidence, not required reading; "SP #n" is remark n of the Small problems book.
 
 - **Display the formula, do not describe it.** When a statement or definition specifies a quantity, write it as a
@@ -114,9 +114,11 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   Never use one notation for two operations that can meet in one formula (the sum of points in a group and the sum
   of points as a divisor), and never a symbol whose standard meaning is something else ($\oplus$ for a group law
   reads as a direct sum; $\mathcal A_d$ for a space of sections reads as a moduli space of abelian varieties).
-  When a map into a group and the elements of the group or of its Lie algebra appear
+  When two invariants happen to be the same number (an arithmetic genus equal to the degree of a cover), give each its
+  own symbol and write the equality with its reason; never call one by the letter of the other ("the arithmetic genus
+  $d$"). When a map into a group and the elements of the group or of its Lie algebra appear
   together, give the source and target of each. (#66, #78, #91; SP #26, #42, #62, #66, #68, #85, #98, #103, #104,
-  #121, #122, #133)
+  #121, #122, #133, #134)
 - **General first, then specialize.** State a definition or result in its natural generality (the Picard group of
   any scheme, the length of a module over any ring, the Tate twist $(n)$ for every $n\in\Z$, restriction along any
   finite Galois extension, all cohomology groups of a twist rather than only its global sections) and then

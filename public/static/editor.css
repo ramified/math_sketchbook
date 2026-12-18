@@ -1,4 +1,5 @@
-body.editor-mode { container-type: inline-size; }
+/* Not on body: in older Safari a size container also anchors position: fixed, so the pinboard would scroll away. */
+.editor-body { container-type: inline-size; }
 .editor-mode main:not(:has(> .whole-section)) { font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
 .editor-mode main:has(> #edit-form, > .setting-form) { max-width: 52rem; }
 .editor-mode main:has(> #edit-form) { overflow-wrap: anywhere; }
@@ -39,7 +40,7 @@ button.danger { color: var(--error); background: transparent; }
   .editor-mode main:has(> #edit-form) { max-width: 90rem; }
   .tex-source { position: sticky; top: 0.5rem; }
   .reading-form .tex-pair {
-    /* The body supplies the available width, excluding any vertical scrollbar and the pinboard. */
+    /* .editor-body supplies the available width, excluding any vertical scrollbar and the pinboard. */
     --tex-pair-width: calc(min(100cqi, 90rem) - 2 * var(--main-gutter));
     width: var(--tex-pair-width);
     margin-inline: calc((100% - var(--tex-pair-width)) / 2);

@@ -12,7 +12,7 @@ export interface LayoutOpts {
   description?: string;
 }
 
-const ASSET_VERSION = "37"; // bump when public/static files change, so browsers fetch the new ones
+const ASSET_VERSION = "38"; // bump when public/static files change, so browsers fetch the new ones
 
 export function layout(o: LayoutOpts): string {
   const main = html`<main>
@@ -41,7 +41,7 @@ ${o.editor ? html`<script src="/static/editor.js?v=${ASSET_VERSION}" defer></scr
     ${o.foldDrafts ? html`<label class="show-drafts-toggle"><input type="checkbox" id="show-drafts"> Show drafts</label>` : ""}
   </nav>
 </header>
-${o.sidebar ? html`<div class="book-reading">${o.sidebar}${main}</div>` : main}
+${o.sidebar ? html`<div class="book-reading">${o.sidebar}${main}</div>` : o.editor ? html`<div class="editor-body">${main}</div>` : main}
 <footer class="site-footer">
   ${o.editor ? "" : html`<a href="${o.editorLoginHref ?? "/edit"}">Editor login</a>`}
 </footer>

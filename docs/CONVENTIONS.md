@@ -55,7 +55,7 @@ Every new task spec must require following this file.
 
 ## Lessons from the editor's remarks (distilled 2026-12-01 from remarks #1–#52)
 
-The nightly remark run appends to this section. Last distilled through editor message id 233 (GRH book) and 339 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
+The nightly remark run appends to this section. Last distilled through editor message id 233 (GRH book) and 343 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
 numbers are evidence, not required reading; "SP #n" is remark n of the Small problems book.
 
 - **Display the formula, do not describe it.** When a statement or definition specifies a quantity, write it as a
@@ -80,10 +80,12 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   is for naming symbols and short conditions. A proof with a long paragraph of inline formulas will be sent back.
   A formula used again later is displayed in full, never as "it is" or "its value is".
   "The last identity gives" is not an explanation: display the computation that gives it.
+  Short numerical hypotheses are symbols too: $\deg f=3$ and $\operatorname{char}k\in\{0,p\}$, never "of degree
+  three" or "of characteristic zero or $p$".
   Never describe in words how a section or a vector is obtained from a map: name it and define it by its value at
   a point; the name also keeps the following sentences short.
   (#25, #56, #61, #68, #69, #74, #78, #79, #82, #83, #86, #93, #94, #96; SP #29, #41, #43, #51, #69, #81, #82, #91,
-  #105, #113, #116, #126)
+  #105, #113, #116, #126, #135, #136)
 - **Every term a bachelor student may not know gets an unlisted (hidden) definition linked from the term**, at its
   first use in a statement: Schwartz space, metaplectic group, automorphic form, genus, dual pair, real cutoff and so
   on. This includes the standard tools of the field, which the editor asks for every time: invariants $M^G$,
@@ -151,7 +153,11 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   structure whose automorphism group it is, with a diagram, before its multiplication law; then define that
   structure in a definition and prove $\operatorname{Aut}(\text{structure})\cong$ the group in a proposition, since a
   motivation alone proves nothing.
-  (#42, #43, #46, #47; SP #36, #97)
+  Before a construction given by a list of formulas, say what it produces and which letters determine which object
+  of the problem, and derive the conditions the formulas have to meet. Right after it, give a table with the role of every letter, auxiliary ones
+  included. The proof of a polynomial identity opens with where the identity comes from: which side is a general
+  formula (a determinant, a resultant) and which part is special to the construction.
+  (#42, #43, #46, #47; SP #36, #97, #137)
 - **Do not prove the trivial, do not compute the stupid.** Omit proofs of routine linear algebra and of evident
   inequalities or continuity. In a toy example that illustrates an idea, the content is the analogy; drop the
   calculation that only verifies it. (#1, #2, #44)

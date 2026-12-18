@@ -33,6 +33,7 @@ Every new task spec must require following this file.
 
 ## Notation
 
+- Write the empty set as `\varnothing`, never `\emptyset`. (SP #124)
 - Use `\ln` for logarithms and `\le` for the slanted inequality. The shared macros map `\le`, `\leq`, `\ge`, and `\geq` to their slanted forms.
 - Prefer `align*` for multiline displays and case splits, with conditions in a right column introduced by `&&`.
 
@@ -49,7 +50,7 @@ Every new task spec must require following this file.
 
 ## Lessons from the editor's remarks (distilled 2026-12-01 from remarks #1–#52)
 
-The nightly remark run appends to this section. Last distilled through editor message id 231 (GRH book) and 312 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
+The nightly remark run appends to this section. Last distilled through editor message id 233 (GRH book) and 321 (Small problems; `ai_remark_messages.id`). Each bullet is a recurring complaint turned into a rule; the remark
 numbers are evidence, not required reading; "SP #n" is remark n of the Small problems book.
 
 - **Display the formula, do not describe it.** When a statement or definition specifies a quantity, write it as a
@@ -74,8 +75,10 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   is for naming symbols and short conditions. A proof with a long paragraph of inline formulas will be sent back.
   A formula used again later is displayed in full, never as "it is" or "its value is".
   "The last identity gives" is not an explanation: display the computation that gives it.
+  Never describe in words how a section or a vector is obtained from a map: name it and define it by its value at
+  a point; the name also keeps the following sentences short.
   (#25, #56, #61, #68, #69, #74, #78, #79, #82, #83, #86, #93, #94, #96; SP #29, #41, #43, #51, #69, #81, #82, #91,
-  #105, #113, #116)
+  #105, #113, #116, #126)
 - **Every term a bachelor student may not know gets an unlisted (hidden) definition linked from the term**, at its
   first use in a statement: Schwartz space, metaplectic group, automorphic form, genus, dual pair, real cutoff and so
   on. This includes the standard tools of the field, which the editor asks for every time: invariants $M^G$,
@@ -254,7 +257,9 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
 - **Split the key step** into separate lemmas with a short motivation and named proof steps. If one proof part needs
   several steps, or one part is much harder than the other, give it its own lemma. A general fact stated inside a
   proof ("in general, ...") becomes its own hidden proposition before the result, linked from the proof.
-  (Small problems, 2026-12-02; SP #40, #71)
+  A lemma with content of its own (a structure result, a genus formula) that a listed result cites is listed, so that
+  it has a number; hide only definitions and technical steps.
+  (Small problems, 2026-12-02; SP #40, #71, #127)
 - **Prove "if and only if" in two marked parts**, $\Leftarrow$ and $\Rightarrow$, the easier one first. Open each part
   by saying what is assumed and what must be shown. (SP #30)
 - **Proof labels match statement labels**: parts (i), (ii) in the statement are proved under \emph{(i)}, \emph{(ii)},
@@ -292,9 +297,13 @@ numbers are evidence, not required reading; "SP #n" is remark n of the Small pro
   reason for each sign, and keep the formal comparison steps short. Show the invariants of all the spaces in the
   construction side by side, one column per space in the order of the construction (the original, the blow-up, the
   quotient). For a parameter space, describe the natural special loci and their intersections, at least by their
-  dimensions, and split them by the natural discrete invariant (genus by genus). Say where each hypothesis of a
+  dimensions, and split them by the natural discrete invariant (genus by genus). For a curve on a surface that comes
+  from a map, say which of its invariants the numerical class fixes (arithmetic genus, total delta invariant), how to
+  compute the geometric genus from the given data, and where the singular points lie, with one worked example. When
+  an invariant has two standard computations, give both if the second one shows the geometry (the genus by
+  Riemann–Hurwitz, and by the arithmetic genus of an explicit plane model minus the delta invariants). Say where each hypothesis of a
   theorem is used and whether the result fails without it. Keep a definition intuitive: a condition that only a
   theorem needs (a marked point fixed by an involution) is a hypothesis of that theorem, not part of the name, and
   where this departs from the literature a remark says so. (Small problems, 2026-12-02; SP #44, #47, #84, #88,
-  #115)
+  #115, #119, #125)
 - **When deleting or retagging a result, fix every reference to it**, and say so in the reply. (SP #5)

@@ -154,6 +154,15 @@ CREATE TABLE edit_locks (
   expires_at INTEGER NOT NULL
 );
 CREATE TABLE edit_lock_guard (owner TEXT NOT NULL);
+CREATE TABLE catalog_version (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  version INTEGER NOT NULL
+);
+CREATE TABLE book_catalog (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  version INTEGER NOT NULL,
+  catalog TEXT NOT NULL
+);
 DELETE FROM sqlite_sequence;
 CREATE INDEX aliases_tag ON aliases (tag);
 CREATE INDEX sections_order ON sections (parent_id, position, id);
@@ -165,6 +174,17 @@ CREATE INDEX results_order ON results (section_id, position, id);
 CREATE INDEX ai_remarks_target_status ON ai_remarks (target_tag, status);
 CREATE INDEX ai_remark_messages_remark ON ai_remark_messages (remark_id, id);
 CREATE INDEX revisions_op ON revisions (operation_id);
+CREATE INDEX refs_source_target ON refs (source_result_id, target_tag);
+CREATE INDEX revisions_numeric_key ON revisions (entity, CAST(entity_key AS INTEGER));
+CREATE INDEX revisions_proof_owner ON revisions (json_extract(snapshot_json, '$.result_id')) WHERE entity = 'proof';
+CREATE INDEX ai_remarks_parked_status ON ai_remarks (parked, status);
+CREATE INDEX ai_remarks_status ON ai_remarks (status);
+CREATE INDEX ai_remarks_proof ON ai_remarks (proof_id);
+CREATE INDEX reviews_proof ON reviews (proof_id);
+CREATE INDEX results_derived_proof ON results (derived_from_proof_id);
+CREATE INDEX sections_labelled ON sections (id) WHERE instr(intro_tex, '\label{') > 0;
+CREATE INDEX results_labelled ON results (id) WHERE instr(statement_tex, '\label{') > 0;
+CREATE INDEX proofs_labelled ON proofs (position, id) WHERE instr(body_tex, '\label{') > 0;
 CREATE TRIGGER ai_remark_first_message AFTER INSERT ON ai_remarks
 BEGIN
   INSERT INTO ai_remark_messages (remark_id, author, body, created_at, created_by)
@@ -184,4 +204,56 @@ END;
 CREATE TRIGGER reject_locked_edit BEFORE INSERT ON edit_lock_guard
 BEGIN
   SELECT RAISE(ABORT, 'edit lock conflict: ' || json_quote(NEW.owner));
+END;
+CREATE TRIGGER catalog_sections_insert AFTER INSERT ON sections
+BEGIN
+  UPDATE catalog_version SET version = version + 1 WHERE id = 1;
+END;
+CREATE TRIGGER catalog_sections_delete AFTER DELETE ON sections
+BEGIN
+  UPDATE catalog_version SET version = version + 1 WHERE id = 1;
+END;
+CREATE TRIGGER catalog_sections_update AFTER UPDATE OF
+  id, tag, parent_id, kind, title, position, appendix, part_id, intro_tex ON sections
+BEGIN
+  UPDATE catalog_version SET version = version + 1 WHERE id = 1;
+END;
+CREATE TRIGGER catalog_results_insert AFTER INSERT ON results
+BEGIN
+  UPDATE catalog_version SET version = version + 1 WHERE id = 1;
+END;
+CREATE TRIGGER catalog_results_delete AFTER DELETE ON results
+BEGIN
+  UPDATE catalog_version SET version = version + 1 WHERE id = 1;
+END;
+CREATE TRIGGER catalog_results_update AFTER UPDATE OF
+  id, tag, type, title, section_id, position, visibility, state, listed, understanding, statement_tex ON results
+BEGIN
+  UPDATE catalog_version SET version = version + 1 WHERE id = 1;
+END;
+CREATE TRIGGER catalog_proofs_insert AFTER INSERT ON proofs
+BEGIN
+  UPDATE catalog_version SET version = version + 1 WHERE id = 1;
+END;
+CREATE TRIGGER catalog_proofs_delete AFTER DELETE ON proofs
+BEGIN
+  UPDATE catalog_version SET version = version + 1 WHERE id = 1;
+END;
+CREATE TRIGGER catalog_proofs_update AFTER UPDATE OF
+  id, result_id, position, visibility, body_tex ON proofs
+BEGIN
+  UPDATE catalog_version SET version = version + 1 WHERE id = 1;
+END;
+CREATE TRIGGER catalog_parts_insert AFTER INSERT ON parts
+BEGIN
+  UPDATE catalog_version SET version = version + 1 WHERE id = 1;
+END;
+CREATE TRIGGER catalog_parts_delete AFTER DELETE ON parts
+BEGIN
+  UPDATE catalog_version SET version = version + 1 WHERE id = 1;
+END;
+CREATE TRIGGER catalog_parts_update AFTER UPDATE OF
+  id, tag, title, short_title, description, position ON parts
+BEGIN
+  UPDATE catalog_version SET version = version + 1 WHERE id = 1;
 END;
